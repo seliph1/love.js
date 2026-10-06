@@ -1,3 +1,4 @@
-/games/*
+games/*
+!games/games.json
 /docs/
 *.bat
