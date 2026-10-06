@@ -14,5 +14,13 @@
     "recommendedVersion": "11.5",
     "description": "Tela clássica de demonstração do LÖVE",
     "size": "147 KB"
+  },
+  {
+    "id": "ts2d.love",
+    "title": "TS2D",
+    "filename": "games/ts2d.love",
+    "recommendedVersion": "12.0",
+    "description": "TS2D",
+    "size": "13 MB"
   }
 ]

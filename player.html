@@ -17,19 +17,19 @@
       position: absolute;
       inset: 0;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
+      background: #000;
+      overflow: hidden;
     }
     canvas {
       display: none;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
+      max-width: 100%;
+      max-height: 100%;
       outline: none;
       background: #000;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
     }
     #loading-overlay {
       position: absolute;
@@ -150,12 +150,86 @@
       if (text) statusLabel.textContent = text;
     }
 
+    function fitCanvas() {
+      const container = document.getElementById('game-container');
+      if (!container || !canvas) return;
+
+      const cw = container.clientWidth;
+      const ch = container.clientHeight;
+      if (!cw || !ch) return;
+
+      // Resolução interna do canvas configurada pelo LÖVE (conf.lua / window.setMode)
+      let gw = canvas.width || 1280;
+      let gh = canvas.height || 728;
+      if (gw <= 0 || gh <= 0) {
+        gw = 1280;
+        gh = 728;
+      }
+
+      const aspect = gw / gh;
+      let targetW = cw;
+      let targetH = Math.round(cw / aspect);
+
+      if (targetH > ch) {
+        targetH = ch;
+        targetW = Math.round(ch * aspect);
+      }
+
+      canvas.style.width = targetW + 'px';
+      canvas.style.height = targetH + 'px';
+    }
+
+    function setFocus() {
+      window.focus();
+      if (canvas) canvas.focus();
+    }
+
+    // Foco imediato ao interagir com o jogo
+    canvas.addEventListener('touchstart', () => setFocus());
+    canvas.addEventListener('pointerdown', () => setFocus());
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target === canvas || e.target.id === 'game-container') {
+        setFocus();
+      }
+    });
+
+    // Redimensionamento responsivo sem quebrar proporção ou coordenadas
+    window.addEventListener('resize', fitCanvas);
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => fitCanvas()).observe(document.getElementById('game-container'));
+    }
+
+    // Observa quando o LÖVE altera a resolução nativa do canvas
+    const canvasObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === 'width' || m.attributeName === 'height') {
+          fitCanvas();
+        }
+      }
+    });
+    canvasObserver.observe(canvas, { attributes: true });
+
+    for (const key of ['fullscreenchange', 'mozfullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange']) {
+      if (key in document) {
+        document.addEventListener(key, () => {
+          setTimeout(() => {
+            fitCanvas();
+            setFocus();
+          }, 100);
+        });
+      }
+    }
+
     function toggleFullscreen() {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
       } else {
         document.exitFullscreen().catch(() => {});
       }
+      setTimeout(() => {
+        fitCanvas();
+        setFocus();
+      }, 150);
     }
 
     async function fetchWithProgress(url, label) {
@@ -252,11 +326,25 @@
       window.Module = {
         arguments: ['/game.love'],
         canvas: canvas,
+        setFocus: setFocus,
+        onRuntimeInitialized: function() {
+          window.addEventListener('focus', function() {
+            if (typeof Module['_love_setFocus'] === 'function') {
+              Module._love_setFocus(true);
+            }
+          });
+          window.addEventListener('blur', function() {
+            if (typeof Module['_love_setFocus'] === 'function') {
+              Module._love_setFocus(false);
+            }
+          });
+        },
         setStatus: function(text) {
           if (!text || text === 'Running...') {
             overlay.style.display = 'none';
             canvas.style.display = 'block';
-            canvas.focus();
+            fitCanvas();
+            setFocus();
           } else {
             statusLabel.textContent = text;
           }
@@ -265,7 +353,8 @@
           if (left === 0) {
             overlay.style.display = 'none';
             canvas.style.display = 'block';
-            canvas.focus();
+            fitCanvas();
+            setFocus();
           }
         },
         preRun: [function() {
@@ -325,7 +414,8 @@
         postrun: function() {
           overlay.style.display = 'none';
           canvas.style.display = 'block';
-          canvas.focus();
+          fitCanvas();
+          setFocus();
         }
       };
 
