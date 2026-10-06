@@ -178,7 +178,7 @@ SOFTWARE.
           console.warn(e);
         })
         .finally(function () {
-          if (data && Player.cache) {
+          if (data && data.length > 0 && Player.cache) {
             resolve({ data: data, name: uri });
             return;
           }
@@ -187,21 +187,26 @@ SOFTWARE.
           fetch(uri, { credentials: "same-origin" })
             .then(function (res) {
               if (!res.ok)
-                return reject('Could not fetch the love package');
+                throw new Error('Could not fetch the love package: ' + uri);
               return res.arrayBuffer();
             })
             .then(function (data) {
+              if (!data || data.byteLength === 0)
+                throw new Error('The fetched resource is empty: ' + uri);
               data = new Uint8Array(data);
               if (uri.endsWith('.love') || uri.endsWith('.zip')) {
                 // Check if the header is a valid ZIP archive
                 var head = [80,75,3,4];
                 for (var i = 0; i < head.length; i++)
                   if (data[i] != head[i])
-                    return reject('The fetched resource is not a valid love package');
+                    throw new Error('The fetched resource is not a valid love package');
               }
               // Cache remote package for subsequent requests
               Player.storePkg(uri, data);
               resolve({ data: data, name: uri });
+            })
+            .catch(function (error) {
+              reject(error);
             });
         });
     });

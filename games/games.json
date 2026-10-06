@@ -1,0 +1,18 @@
+[
+  {
+    "id": "harvestmoon.love",
+    "title": "Harvest Moon",
+    "filename": "games/harvestmoon.love",
+    "recommendedVersion": "12.0",
+    "description": "Jogo configurado para o LÖVE 12.0",
+    "size": "92.4 MB"
+  },
+  {
+    "id": "nogame.love",
+    "title": "No Game (Demo Oficial)",
+    "filename": "games/nogame.love",
+    "recommendedVersion": "11.5",
+    "description": "Tela clássica de demonstração do LÖVE",
+    "size": "147 KB"
+  }
+]

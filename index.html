@@ -1,15 +1,583 @@
-<!doctype html>
-<html lang="en-us">
-  <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>löve.js</title>
-    <base href="/play/">
-    <link rel="stylesheet" href="style.css">
-  </head>
-  <body>
-    <canvas id="canvas"></canvas>
-    <div id="spinner" class="pending"></div>
-    <script src="player.js"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LÖVE Web Hub - Launcher & Repositório</title>
+  <style>
+    :root {
+      --bg: #0d0f17;
+      --card-bg: #161926;
+      --card-hover: #1f2335;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #ff3377;
+      --accent-hover: #ff5599;
+      --text: #e2e8f0;
+      --text-muted: #8492a6;
+      --badge-v12: #10b981;
+      --badge-v11: #3b82f6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 24px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      background: rgba(13, 15, 23, 0.8);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      font-size: 28px;
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-title span { color: var(--accent); }
+
+    .header-info {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    main {
+      flex: 1;
+      padding: 32px;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    /* Versão Global Picker */
+    .section-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .version-selector-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .version-options {
+      display: flex;
+      gap: 12px;
+    }
+
+    .version-btn {
+      background: #0d0f17;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .version-btn:hover { border-color: rgba(255, 255, 255, 0.2); }
+
+    .version-btn.active {
+      border-color: var(--accent);
+      background: rgba(255, 51, 119, 0.12);
+      color: #fff;
+    }
+
+    /* Grid de Jogos */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 20px;
+    }
+
+    .game-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.2s;
+      position: relative;
+    }
+
+    .game-card:hover {
+      border-color: rgba(255, 51, 119, 0.4);
+      background: var(--card-hover);
+      transform: translateY(-2px);
+    }
+
+    .game-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+
+    .game-name {
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .game-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-12 { background: rgba(16, 185, 129, 0.15); color: var(--badge-v12); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-11 { background: rgba(59, 130, 246, 0.15); color: var(--badge-v11); border: 1px solid rgba(59, 130, 246, 0.3); }
+
+    .game-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+      line-height: 1.5;
+    }
+
+    .game-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .game-size {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .play-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .play-btn:hover { background: var(--accent-hover); }
+
+    /* Dropzone para Arquivos Locais */
+    .dropzone {
+      border: 2px dashed rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      padding: 32px;
+      text-align: center;
+      background: rgba(22, 25, 38, 0.4);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(255, 51, 119, 0.05);
+    }
+
+    .dropzone-icon {
+      font-size: 32px;
+      margin-bottom: 12px;
+    }
+
+    .dropzone-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .dropzone-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Modal Player View */
+    #player-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.95);
+      z-index: 100;
+      flex-direction: column;
+    }
+
+    #player-modal.active {
+      display: flex;
+    }
+
+    .modal-bar {
+      height: 48px;
+      background: #11131c;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 16px;
+    }
+
+    .modal-game-info {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-action {
+      background: #1f2335;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .btn-action:hover { background: #282e45; }
+    .btn-close { background: #3b1420; color: #ff6688; border-color: rgba(255, 51, 119, 0.3); }
+    .btn-close:hover { background: #50192a; }
+
+    #player-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #000;
+    }
+
+    .help-box {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
+    .help-box code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-icon">💖</div>
+      <div class="brand-title">LÖVE<span>.js</span> Hub</div>
+    </div>
+    <div class="header-info">
+      <div>Motores: <strong>11.5</strong> e <strong>12.0</strong></div>
+      <div>Repositório: <code>games/</code></div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Seletor Global de Versão -->
+    <div>
+      <div class="section-title">⚙️ Versão Padrão do Motor</div>
+      <div class="version-selector-card">
+        <div>
+          <div style="font-weight:600; margin-bottom:4px;">Escolha a versão do LÖVE para executar os jogos</div>
+          <div style="font-size:13px; color:var(--text-muted);">
+            Se "Automático" estiver ativo, cada jogo utilizará a versão recomendada para ele.
+          </div>
+        </div>
+        <div class="version-options">
+          <button class="version-btn active" id="v-auto" onclick="setVersionMode('auto')">✨ Automático</button>
+          <button class="version-btn" id="v-12" onclick="setVersionMode('12.0')">⚡ LÖVE 12.0 (SDL3)</button>
+          <button class="version-btn" id="v-11" onclick="setVersionMode('11.5')">📦 LÖVE 11.5 (Estável)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dropzone para Carregar Arquivo Local -->
+    <div>
+      <div class="section-title">📂 Carregar Arquivo .love do seu PC</div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('file-input').click()">
+        <input type="file" id="file-input" accept=".love,.zip" style="display:none" onchange="handleFileSelect(event)">
+        <div class="dropzone-icon">📥</div>
+        <div class="dropzone-title">Arraste e solte qualquer arquivo .love aqui</div>
+        <div class="dropzone-sub">ou clique para procurar no seu computador e jogar instantaneamente</div>
+      </div>
+    </div>
+
+    <!-- Repositório de Jogos -->
+    <div>
+      <div class="section-title">🎮 Repositório Local (pasta <code>games/</code>)</div>
+      <div class="games-grid" id="games-container">
+        <!-- Renderizado dinamicamente -->
+      </div>
+    </div>
+
+    <!-- Dica de como adicionar jogos -->
+    <div class="help-box">
+      <strong>💡 Como adicionar mais jogos ao repositório?</strong><br>
+      Basta colocar qualquer arquivo <code>.love</code> na pasta <code>games/</code> deste projeto. Você também pode registrar o título e a versão recomendada no arquivo <code>games/games.json</code> para que ele apareça com descrição nesta lista.
+    </div>
+  </main>
+
+  <!-- Modal do Player (Iframe Isolado) -->
+  <div id="player-modal">
+    <div class="modal-bar">
+      <div class="modal-game-info">
+        <span id="modal-title">Jogo</span>
+        <span class="game-badge badge-12" id="modal-badge">12.0</span>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-action" onclick="toggleEngineVersion()" id="btn-switch-ver">Trocar p/ 11.5</button>
+        <button class="btn-action" onclick="reloadFrame()">Reiniciar</button>
+        <button class="btn-action" onclick="toggleFullscreenFrame()">Tela Cheia</button>
+        <button class="btn-action btn-close" onclick="closePlayer()">Sair (Esc)</button>
+      </div>
+    </div>
+    <iframe id="player-frame"></iframe>
+  </div>
+
+  <script>
+    let versionMode = 'auto'; // 'auto', '12.0', '11.5'
+    let currentGame = null;
+    let currentActiveVersion = '12.0';
+
+    const defaultGames = [
+      {
+        id: "harvestmoon.love",
+        title: "Harvest Moon",
+        filename: "games/harvestmoon.love",
+        recommendedVersion: "12.0",
+        description: "Projeto configurado para LÖVE 12.0",
+        size: "92.4 MB"
+      },
+      {
+        id: "nogame.love",
+        title: "LÖVE Demo (No Game)",
+        filename: "games/nogame.love",
+        recommendedVersion: "11.5",
+        description: "Tela clássica do LÖVE 11.5",
+        size: "147 KB"
+      }
+    ];
+
+    function setVersionMode(mode) {
+      versionMode = mode;
+      document.getElementById('v-auto').classList.toggle('active', mode === 'auto');
+      document.getElementById('v-12').classList.toggle('active', mode === '12.0');
+      document.getElementById('v-11').classList.toggle('active', mode === '11.5');
+    }
+
+    async function loadGames() {
+      let games = defaultGames;
+      try {
+        const res = await fetch('games/games.json');
+        if (res.ok) {
+          games = await res.json();
+        }
+      } catch (e) {
+        console.warn('Usando lista padrão de jogos.');
+      }
+      renderGames(games);
+    }
+
+    function renderGames(games) {
+      const container = document.getElementById('games-container');
+      container.innerHTML = '';
+      games.forEach(game => {
+        const card = document.createElement('div');
+        card.className = 'game-card';
+        const badgeClass = game.recommendedVersion === '12.0' ? 'badge-12' : 'badge-11';
+        card.innerHTML = `
+          <div>
+            <div class="game-header">
+              <div class="game-name">${game.title}</div>
+              <span class="game-badge ${badgeClass}">LÖVE ${game.recommendedVersion}</span>
+            </div>
+            <div class="game-desc">${game.description || ''}</div>
+          </div>
+          <div class="game-footer">
+            <span class="game-size">${game.size || ''}</span>
+            <button class="play-btn" onclick='launchGame(${JSON.stringify(game)})'>Jogar ▶</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function launchGame(game) {
+      currentGame = game;
+      let ver = game.recommendedVersion || '12.0';
+      if (versionMode !== 'auto') {
+        ver = versionMode;
+      }
+      currentActiveVersion = ver;
+
+      document.getElementById('modal-title').textContent = game.title;
+      const badge = document.getElementById('modal-badge');
+      badge.textContent = 'LÖVE ' + ver;
+      badge.className = 'game-badge ' + (ver === '12.0' ? 'badge-12' : 'badge-11');
+      document.getElementById('btn-switch-ver').textContent = ver === '12.0' ? 'Trocar p/ 11.5' : 'Trocar p/ 12.0';
+
+      const frame = document.getElementById('player-frame');
+      frame.src = `player.html?v=${ver}&g=${encodeURIComponent(game.filename)}`;
+      document.getElementById('player-modal').classList.add('active');
+    }
+
+    function toggleEngineVersion() {
+      if (!currentGame) return;
+      const nextVer = currentActiveVersion === '12.0' ? '11.5' : '12.0';
+      currentActiveVersion = nextVer;
+
+      const badge = document.getElementById('modal-badge');
+      badge.textContent = 'LÖVE ' + nextVer;
+      badge.className = 'game-badge ' + (nextVer === '12.0' ? 'badge-12' : 'badge-11');
+      document.getElementById('btn-switch-ver').textContent = nextVer === '12.0' ? 'Trocar p/ 11.5' : 'Trocar p/ 12.0';
+
+      const frame = document.getElementById('player-frame');
+      frame.src = `player.html?v=${nextVer}&g=${encodeURIComponent(currentGame.filename)}`;
+    }
+
+    function reloadFrame() {
+      const frame = document.getElementById('player-frame');
+      frame.src = frame.src;
+    }
+
+    function toggleFullscreenFrame() {
+      const modal = document.getElementById('player-modal');
+      if (!document.fullscreenElement) {
+        modal.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function closePlayer() {
+      const modal = document.getElementById('player-modal');
+      modal.classList.remove('active');
+      document.getElementById('player-frame').src = 'about:blank';
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('player-modal').classList.contains('active')) {
+        closePlayer();
+      }
+    });
+
+    // ==========================================
+    // UPLOAD / DRAG & DROP DE .LOVE LOCAL
+    // ==========================================
+    const dropzone = document.getElementById('dropzone');
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        processUploadedFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    function handleFileSelect(e) {
+      if (e.target.files && e.target.files[0]) {
+        processUploadedFile(e.target.files[0]);
+      }
+    }
+
+    async function processUploadedFile(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const uint8 = new Uint8Array(arrayBuffer);
+
+      // Armazena no IndexedDB de transferência
+      await new Promise((resolve, reject) => {
+        const req = indexedDB.open('LOVE_LAUNCHER_TMP', 1);
+        req.onupgradeneeded = (e) => e.target.result.createObjectStore('tmp');
+        req.onsuccess = (e) => {
+          const db = e.target.result;
+          const tx = db.transaction('tmp', 'readwrite');
+          tx.objectStore('tmp').put(uint8, 'staged_game');
+          tx.oncomplete = resolve;
+          tx.onerror = reject;
+        };
+        req.onerror = reject;
+      });
+
+      const customGame = {
+        id: 'local_upload',
+        title: file.name.replace(/\.(love|zip)$/i, ''),
+        filename: 'local_upload',
+        recommendedVersion: '12.0',
+        description: 'Arquivo carregado do seu computador',
+        size: (file.size / 1024 / 1024).toFixed(1) + ' MB'
+      };
+
+      launchGame(customGame);
+    }
+
+    loadGames();
+  </script>
+</body>
 </html>

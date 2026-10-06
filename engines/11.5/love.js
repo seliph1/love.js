@@ -47,7 +47,7 @@ var Love = (function() {
 
   fetchwasm = function(callback) {
     var Module = window.Module;
-    if (Module && Module.cache) {
+    if (Module && Module.cache && Module.cache['11.5/love.wasm'] && Module.cache['11.5/love.wasm'].length > 0) {
       var buffer = Module.cache['11.5/love.wasm'];
       callback(buffer);
       return;
