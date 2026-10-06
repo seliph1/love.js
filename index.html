@@ -5,37 +5,56 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LÖVE Web Hub - Launcher & Repositório</title>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&family=Nunito:wght@400;500;600;700&display=swap');
+
     :root {
-      --bg: #0d0f17;
-      --card-bg: #161926;
-      --card-hover: #1f2335;
-      --border: rgba(255, 255, 255, 0.08);
-      --accent: #ff3377;
-      --accent-hover: #ff5599;
-      --text: #e2e8f0;
-      --text-muted: #8492a6;
-      --badge-v12: #10b981;
-      --badge-v11: #3b82f6;
+      --bg: #e0f4fc;
+      --card-bg: #ffffff;
+      --card-hover: #f7fcfe;
+      --border: #c6e7f7;
+      --border-hover: #ea316e;
+      --accent: #ea316e;
+      --accent-hover: #ff4785;
+      --blue: #25aae1;
+      --blue-hover: #1c98cd;
+      --navy: #1b4d68;
+      --text: #383f4a;
+      --text-muted: #5e7287;
+      --badge-v12: #1b4d68;
+      --badge-v12-bg: #e2f4fc;
+      --badge-v12-border: #25aae1;
+      --badge-v11: #ea316e;
+      --badge-v11-bg: #ffe9f0;
+      --badge-v11-border: #fcaec5;
+      --shadow: 0 4px 18px rgba(27, 77, 104, 0.07);
+      --shadow-hover: 0 8px 24px rgba(234, 49, 110, 0.16);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    *::selection {
+      background-color: var(--accent);
+      color: white;
+    }
+
     body {
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
     }
 
     header {
-      padding: 24px 32px;
+      padding: 20px 32px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid var(--border);
-      background: rgba(13, 15, 23, 0.8);
-      backdrop-filter: blur(8px);
+      border-bottom: 2px solid var(--border);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 2px 14px rgba(27, 77, 104, 0.05);
       position: sticky;
       top: 0;
       z-index: 50;
@@ -48,13 +67,16 @@
     }
 
     .brand-icon {
-      font-size: 28px;
+      font-size: 30px;
+      filter: drop-shadow(0 2px 4px rgba(234, 49, 110, 0.25));
     }
 
     .brand-title {
-      font-size: 20px;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 24px;
       font-weight: 700;
       letter-spacing: -0.5px;
+      color: var(--navy);
     }
 
     .brand-title span { color: var(--accent); }
@@ -67,9 +89,22 @@
       color: var(--text-muted);
     }
 
+    .header-info strong {
+      color: var(--navy);
+    }
+
+    .header-info code {
+      background: #edf8fd;
+      border: 1px solid var(--border);
+      color: var(--navy);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
     main {
       flex: 1;
-      padding: 32px;
+      padding: 36px 32px;
       max-width: 1200px;
       margin: 0 auto;
       width: 100%;
@@ -80,19 +115,22 @@
 
     /* Versão Global Picker */
     .section-title {
-      font-size: 18px;
-      font-weight: 600;
-      margin-bottom: 16px;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
 
     .version-selector-card {
       background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: var(--shadow);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -106,51 +144,58 @@
     }
 
     .version-btn {
-      background: #0d0f17;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 10px 18px;
-      border-radius: 8px;
+      background: #f2fafd;
+      border: 2px solid var(--border);
+      color: var(--navy);
+      padding: 10px 20px;
+      border-radius: 10px;
       cursor: pointer;
+      font-family: 'Quicksand', sans-serif;
       font-size: 14px;
-      font-weight: 500;
-      transition: all 0.2s;
+      font-weight: 700;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       display: flex;
       align-items: center;
       gap: 8px;
     }
 
-    .version-btn:hover { border-color: rgba(255, 255, 255, 0.2); }
+    .version-btn:hover { 
+      border-color: var(--blue); 
+      background: #e7f6fc;
+      transform: translateY(-1px);
+    }
 
     .version-btn.active {
       border-color: var(--accent);
-      background: rgba(255, 51, 119, 0.12);
+      background: var(--accent);
       color: #fff;
+      box-shadow: 0 4px 14px rgba(234, 49, 110, 0.35);
     }
 
     /* Grid de Jogos */
     .games-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      gap: 20px;
+      gap: 22px;
     }
 
     .game-card {
       background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: var(--shadow);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: all 0.2s;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
       position: relative;
     }
 
     .game-card:hover {
-      border-color: rgba(255, 51, 119, 0.4);
-      background: var(--card-hover);
-      transform: translateY(-2px);
+      border-color: var(--accent);
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-3px);
     }
 
     .game-header {
@@ -158,88 +203,113 @@
       justify-content: space-between;
       align-items: flex-start;
       margin-bottom: 12px;
+      gap: 10px;
     }
 
     .game-name {
-      font-size: 17px;
-      font-weight: 600;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--navy);
     }
 
     .game-badge {
       font-size: 11px;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 6px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 8px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      white-space: nowrap;
     }
 
-    .badge-12 { background: rgba(16, 185, 129, 0.15); color: var(--badge-v12); border: 1px solid rgba(16, 185, 129, 0.3); }
-    .badge-11 { background: rgba(59, 130, 246, 0.15); color: var(--badge-v11); border: 1px solid rgba(59, 130, 246, 0.3); }
+    .badge-12 { 
+      background: var(--badge-v12-bg); 
+      color: var(--badge-v12); 
+      border: 1.5px solid var(--badge-v12-border); 
+    }
+    
+    .badge-11 { 
+      background: var(--badge-v11-bg); 
+      color: var(--badge-v11); 
+      border: 1.5px solid var(--badge-v11-border); 
+    }
 
     .game-desc {
-      font-size: 13px;
+      font-size: 14px;
       color: var(--text-muted);
-      margin-bottom: 16px;
-      line-height: 1.5;
+      margin-bottom: 20px;
+      line-height: 1.55;
     }
 
     .game-footer {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      border-top: 2px solid #eef7fc;
     }
 
     .game-size {
       font-size: 12px;
       color: var(--text-muted);
+      font-weight: 500;
     }
 
     .play-btn {
       background: var(--accent);
       color: white;
       border: none;
-      padding: 8px 16px;
-      border-radius: 6px;
-      font-size: 13px;
-      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
-      transition: background 0.2s;
+      box-shadow: 0 4px 12px rgba(234, 49, 110, 0.28);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .play-btn:hover { background: var(--accent-hover); }
+    .play-btn:hover { 
+      background: var(--accent-hover); 
+      box-shadow: 0 6px 16px rgba(234, 49, 110, 0.4);
+      transform: translateY(-1px);
+    }
 
     /* Dropzone para Arquivos Locais */
     .dropzone {
-      border: 2px dashed rgba(255, 255, 255, 0.15);
-      border-radius: 12px;
-      padding: 32px;
+      border: 2px dashed var(--blue);
+      border-radius: 16px;
+      padding: 36px 24px;
       text-align: center;
-      background: rgba(22, 25, 38, 0.4);
+      background: #ffffff;
+      box-shadow: var(--shadow);
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .dropzone:hover, .dropzone.dragover {
       border-color: var(--accent);
-      background: rgba(255, 51, 119, 0.05);
+      background: #fff5f8;
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-2px);
     }
 
     .dropzone-icon {
-      font-size: 32px;
+      font-size: 38px;
       margin-bottom: 12px;
     }
 
     .dropzone-title {
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 4px;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
     }
 
     .dropzone-sub {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--text-muted);
     }
 
@@ -248,7 +318,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.95);
+      background: rgba(14, 25, 33, 0.95);
       z-index: 100;
       flex-direction: column;
     }
@@ -258,42 +328,57 @@
     }
 
     .modal-bar {
-      height: 48px;
-      background: #11131c;
-      border-bottom: 1px solid var(--border);
+      height: 52px;
+      background: var(--navy);
+      border-bottom: 3px solid var(--blue);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 0 16px;
+      padding: 0 20px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
     }
 
     .modal-game-info {
-      font-size: 14px;
-      font-weight: 600;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
     }
 
     .modal-actions {
       display: flex;
-      gap: 8px;
+      gap: 10px;
     }
 
     .btn-action {
-      background: #1f2335;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 12px;
+      background: var(--blue);
+      border: none;
+      color: #ffffff;
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
       cursor: pointer;
-      font-weight: 500;
+      transition: all 0.2s;
     }
 
-    .btn-action:hover { background: #282e45; }
-    .btn-close { background: #3b1420; color: #ff6688; border-color: rgba(255, 51, 119, 0.3); }
-    .btn-close:hover { background: #50192a; }
+    .btn-action:hover { 
+      background: var(--blue-hover); 
+      transform: translateY(-1px);
+    }
+
+    .btn-close { 
+      background: var(--accent); 
+      color: #ffffff; 
+    }
+    
+    .btn-close:hover { 
+      background: var(--accent-hover); 
+    }
 
     #player-frame {
       flex: 1;
@@ -303,19 +388,28 @@
     }
 
     .help-box {
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      font-size: 13px;
+      background: #daf1fb;
+      border: 2px solid #b3e3f6;
+      border-radius: 16px;
+      padding: 22px;
+      font-size: 14px;
       line-height: 1.6;
-      color: var(--text-muted);
+      color: var(--navy);
     }
+
+    .help-box strong {
+      font-family: 'Quicksand', sans-serif;
+      font-size: 15px;
+      color: var(--navy);
+    }
+
     .help-box code {
-      background: rgba(255, 255, 255, 0.08);
-      padding: 2px 6px;
-      border-radius: 4px;
-      color: #fff;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-weight: 700;
     }
   </style>
 </head>
