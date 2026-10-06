@@ -1,10 +1,18 @@
 [
   {
+    "id": "ts2d.love",
+    "title": "TS2D",
+    "filename": "games/ts2d.love",
+    "recommendedVersion": "12.0",
+    "description": "Tactical Strike 2D (Modo .love)",
+    "size": "13 MB"
+  },
+  {
     "id": "harvestmoon.love",
     "title": "Harvest Moon",
     "filename": "games/harvestmoon.love",
     "recommendedVersion": "12.0",
-    "description": "Jogo configurado para o LÖVE 12.0",
+    "description": "Jogo clássico configurado para o LÖVE 12.0",
     "size": "92.4 MB"
   },
   {
@@ -14,13 +22,5 @@
     "recommendedVersion": "11.5",
     "description": "Tela clássica de demonstração do LÖVE",
     "size": "147 KB"
-  },
-  {
-    "id": "ts2d.love",
-    "title": "TS2D",
-    "filename": "games/ts2d.love",
-    "recommendedVersion": "12.0",
-    "description": "TS2D",
-    "size": "13 MB"
   }
 ]

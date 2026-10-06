@@ -266,10 +266,32 @@
       return fullArray;
     }
 
+    // ==========================================
+    // PONTE HÍBRIDA DE REDE (TCP & UDP)
+    // ==========================================
+    const OriginalWebSocket = window.WebSocket;
+    window.WebSocket = function(url, protocols) {
+      let targetUrl = url;
+      try {
+        const u = new URL(url);
+        const isBridge = u.port === '8088' || u.pathname.includes('/bridge');
+        // Se a chamada for para um IP ou localhost (servidores nativos de jogos TCP/UDP):
+        if (!isBridge && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))) {
+          const host = window.location.hostname || '127.0.0.1';
+          targetUrl = `ws://${host}:8088/?target=${u.host}&type=auto`;
+          console.log(`[Bridge Network] Redirecionando ${url} -> ${targetUrl}`);
+        }
+      } catch (e) {
+        console.warn('Erro ao processar URL WebSocket:', e);
+      }
+      return protocols ? new OriginalWebSocket(targetUrl, protocols) : new OriginalWebSocket(targetUrl);
+    };
+    window.WebSocket.prototype = OriginalWebSocket.prototype;
+
     // Lê parâmetros da URL
     const params = new URLSearchParams(window.location.search);
     const version = (params.get('v') || '12.0').trim();
-    const gamePath = params.get('g') || 'games/harvestmoon.love';
+    const gamePath = params.get('g') || 'games/ts2d.love';
 
     async function loadGame() {
       try {
