@@ -62,6 +62,35 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
+        # Suporte a pastas abertas de projeto: se a requisição for para um diretório que contenha main.lua ou conf.lua,
+        # ou se solicitado diretamente, compacta a pasta dinamicamente como um arquivo .love na memória!
+        rel_path = urllib.parse.unquote(parsed.path.lstrip("/"))
+        disk_path = os.path.join(ROOT_DIR, rel_path)
+        if os.path.isdir(disk_path) and (
+            os.path.exists(os.path.join(disk_path, "main.lua")) or
+            os.path.exists(os.path.join(disk_path, "conf.lua"))
+        ):
+            try:
+                import io
+                import zipfile
+                zbuf = io.BytesIO()
+                with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for root, _, files in os.walk(disk_path):
+                        for file in files:
+                            full_f = os.path.join(root, file)
+                            arc_f = os.path.relpath(full_f, disk_path)
+                            zf.write(full_f, arc_f)
+                data = zbuf.getvalue()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-love-game")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition", f'inline; filename="{os.path.basename(rel_path)}.love"')
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            except Exception as e:
+                print(f"[Error zipping open directory {disk_path}]: {e}")
+
         super().do_GET()
 
 
