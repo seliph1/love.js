@@ -10776,7 +10776,7 @@ var Love = (function() {
           stringToUTF8(e.code || "", keyEventData + 68, 32);
           stringToUTF8(e.char || "", keyEventData + 100, 32);
           stringToUTF8(e.locale || "", keyEventData + 132, 32);
-          var consumed = Module.asm.dynCall_iiii(callbackfunc, eventTypeId, keyEventData, userData); if (eventTypeId === 2 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) { try { var kp = new KeyboardEvent('keypress', { key: e.key, charCode: e.key.charCodeAt(0), keyCode: e.keyCode, which: e.which, bubbles: true, cancelable: true }); (e.target || window).dispatchEvent(kp); } catch(err){} } else if (consumed) e.preventDefault()
+          if (e._synthetic) return; var consumed = Module.asm.dynCall_iiii(callbackfunc, eventTypeId, keyEventData, userData); if (eventTypeId === 2 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) { try { var kp = new KeyboardEvent('keypress', { key: e.key, charCode: e.key.charCodeAt(0), keyCode: e.keyCode, which: e.which, bubbles: false, cancelable: true }); kp._synthetic = true; (target || window).dispatchEvent(kp); } catch(err){} } else if (consumed) e.preventDefault()
         };
         target = Browser.findTarget(target);
         JSEvents.setEventHandler(target, eventTypeString, {
