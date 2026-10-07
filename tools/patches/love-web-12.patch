@@ -1,0 +1,871 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 98166cfe3..d51927e97 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -643,69 +643,80 @@ add_library(love_graphics_opengl STATIC
+ 	src/modules/graphics/opengl/Texture.cpp
+ 	src/modules/graphics/opengl/Texture.h
+ )
++
+ target_link_libraries(love_graphics_opengl PUBLIC
+ 	lovedep::SDL
+ )
+ 
+ add_library(love_graphics INTERFACE)
+-target_link_libraries(love_graphics INTERFACE
++	target_link_libraries(love_graphics INTERFACE
+ 	love_graphics_root
+ 	love_graphics_opengl
+ )
+ 
+-if(APPLE)
+-	add_library(love_graphics_metal STATIC
+-		src/modules/graphics/metal/Buffer.h
+-		src/modules/graphics/metal/Buffer.mm
+-		src/modules/graphics/metal/Graphics.h
+-		src/modules/graphics/metal/Graphics.mm
+-		src/modules/graphics/metal/GraphicsReadback.h
+-		src/modules/graphics/metal/GraphicsReadback.mm
+-		src/modules/graphics/metal/Metal.h
+-		src/modules/graphics/metal/Metal.mm
+-		src/modules/graphics/metal/Shader.h
+-		src/modules/graphics/metal/Shader.mm
+-		src/modules/graphics/metal/ShaderStage.h
+-		src/modules/graphics/metal/ShaderStage.mm
+-		src/modules/graphics/metal/StreamBuffer.h
+-		src/modules/graphics/metal/StreamBuffer.mm
+-		src/modules/graphics/metal/Texture.h
+-		src/modules/graphics/metal/Texture.mm
+-	)
+-	target_link_libraries(love_graphics_metal PUBLIC
+-		objc
+-		"-framework Metal"
+-		"-framework QuartzCore"
+-	)
+-	target_link_libraries(love_graphics INTERFACE
+-		love_graphics_metal
++if(EMSCRIPTEN)
++	set(LOVE_SRC_MODULE_GRAPHICS
++		${LOVE_SRC_MODULE_GRAPHICS_ROOT}
++		${LOVE_SRC_MODULE_GRAPHICS_OPENGL}
+ 	)
++
++	source_group("modules\\graphics" FILES ${LOVE_SRC_MODULE_GRAPHICS_ROOT})
++	source_group("modules\\graphics\\opengl" FILES ${LOVE_SRC_MODULE_GRAPHICS_OPENGL})
+ else()
+-	add_library(love_graphics_vulkan STATIC
+-		src/modules/graphics/vulkan/Graphics.h
+-		src/modules/graphics/vulkan/Graphics.cpp
+-		src/modules/graphics/vulkan/GraphicsReadback.h
+-		src/modules/graphics/vulkan/GraphicsReadback.cpp
+-		src/modules/graphics/vulkan/Shader.h
+-		src/modules/graphics/vulkan/Shader.cpp
+-		src/modules/graphics/vulkan/ShaderStage.h
+-		src/modules/graphics/vulkan/ShaderStage.cpp
+-		src/modules/graphics/vulkan/StreamBuffer.h
+-		src/modules/graphics/vulkan/StreamBuffer.cpp
+-		src/modules/graphics/vulkan/Buffer.h
+-		src/modules/graphics/vulkan/Buffer.cpp
+-		src/modules/graphics/vulkan/Texture.h
+-		src/modules/graphics/vulkan/Texture.cpp
+-		src/modules/graphics/vulkan/Vulkan.h
+-		src/modules/graphics/vulkan/Vulkan.cpp
+-		src/modules/graphics/vulkan/VulkanWrapper.h
+-	)
+-	target_link_libraries(love_graphics_vulkan PUBLIC
+-		lovedep::SDL
+-	)
+-	target_link_libraries(love_graphics INTERFACE
+-		love_graphics_vulkan
+-	)
++	if(APPLE)
++		add_library(love_graphics_metal STATIC
++			src/modules/graphics/metal/Buffer.h
++			src/modules/graphics/metal/Buffer.mm
++			src/modules/graphics/metal/Graphics.h
++			src/modules/graphics/metal/Graphics.mm
++			src/modules/graphics/metal/GraphicsReadback.h
++			src/modules/graphics/metal/GraphicsReadback.mm
++			src/modules/graphics/metal/Metal.h
++			src/modules/graphics/metal/Metal.mm
++			src/modules/graphics/metal/Shader.h
++			src/modules/graphics/metal/Shader.mm
++			src/modules/graphics/metal/ShaderStage.h
++			src/modules/graphics/metal/ShaderStage.mm
++			src/modules/graphics/metal/StreamBuffer.h
++			src/modules/graphics/metal/StreamBuffer.mm
++			src/modules/graphics/metal/Texture.h
++			src/modules/graphics/metal/Texture.mm
++		)
++		target_link_libraries(love_graphics_metal PUBLIC
++			objc
++			"-framework Metal"
++			"-framework QuartzCore"
++		)
++		target_link_libraries(love_graphics INTERFACE
++			love_graphics_metal
++		)
++	else()
++		add_library(love_graphics_vulkan STATIC
++			src/modules/graphics/vulkan/Graphics.h
++			src/modules/graphics/vulkan/Graphics.cpp
++			src/modules/graphics/vulkan/GraphicsReadback.h
++			src/modules/graphics/vulkan/GraphicsReadback.cpp
++			src/modules/graphics/vulkan/Shader.h
++			src/modules/graphics/vulkan/Shader.cpp
++			src/modules/graphics/vulkan/ShaderStage.h
++			src/modules/graphics/vulkan/ShaderStage.cpp
++			src/modules/graphics/vulkan/StreamBuffer.h
++			src/modules/graphics/vulkan/StreamBuffer.cpp
++			src/modules/graphics/vulkan/Buffer.h
++			src/modules/graphics/vulkan/Buffer.cpp
++			src/modules/graphics/vulkan/Texture.h
++			src/modules/graphics/vulkan/Texture.cpp
++			src/modules/graphics/vulkan/Vulkan.h
++			src/modules/graphics/vulkan/Vulkan.cpp
++			src/modules/graphics/vulkan/VulkanWrapper.h
++		)
++		target_link_libraries(love_graphics_vulkan PUBLIC
++			lovedep::SDL
++		)
++		target_link_libraries(love_graphics INTERFACE
++			love_graphics_vulkan
++		)
++	endif()
+ endif()
+ 
+ #
+@@ -1993,7 +2004,37 @@ if(ANDROID)
+ 	add_library(love SHARED) # On Android, the LOVE main entrypoint needs to be compiled as shared library
+ 	target_link_libraries(liblove android)
+ else()
+-	add_executable(love WIN32)
++	if(EMSCRIPTEN)
++		add_definitions(
++			"-fexceptions"
++			"-s USE_SDL=3"
++		)
++
++		set(EMSCRIPTEN_ARGS
++			"-fexceptions"
++			"--post-js ${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/EmscriptenPersistence.js"
++			"-s WASM=1"
++			"-s FULL_ES2=1"
++			"-s FULL_ES3=1"
++			"-s MAX_WEBGL_VERSION=2"
++			"-s USE_SDL=3"
++			"-s CASE_INSENSITIVE_FS=1"
++			"-s MODULARIZE=1"
++			"-s EXPORT_NAME=\"'Love'\""
++			"-s EXPORTED_FUNCTIONS=\"['_main', '_malloc']\""
++			"-s EXPORTED_RUNTIME_METHODS=HEAPU8"
++			"-s ALLOW_MEMORY_GROWTH=1" # for dynamic resizing of memory, should not have a performance impact as using WASM
++			"-s FORCE_FILESYSTEM=1" # to fix Module.addDependency not existing
++			"-lidbfs.js" # to fix the ReferenceError: IDBFS is not defined
++			"-lwebsocket.js" # websocket API
++			"-lopenal"
++		)
++
++		add_executable(${LOVE_EXE_NAME} src/love.cpp)
++		target_link_libraries(${LOVE_EXE_NAME} ${LOVE_LIB_NAME} ${EMSCRIPTEN_ARGS})
++	else()
++		add_executable(love WIN32)
++	endif()
+ endif()
+ 
+ target_sources(love PRIVATE src/love.cpp)
+diff --git a/src/common/config.h b/src/common/config.h
+index 63f507d92..b6a43e724 100644
+--- a/src/common/config.h
++++ b/src/common/config.h
+@@ -131,6 +131,10 @@
+ #	define LOVE_GRAPHICS_METAL
+ #endif
+ 
++#if defined(__EMSCRIPTEN__)
++#     define LOVE_EMSCRIPTEN
++#endif
++
+ // Autotools config.h
+ #ifdef HAVE_CONFIG_H
+ #	include <../config.h>
+@@ -168,11 +172,13 @@
+ #	define LOVE_ENABLE_ENET
+ #	define LOVE_ENABLE_LUASOCKET
+ #	define LOVE_ENABLE_LUA53
++#ifndef LOVE_EMSCRIPTEN
+ #	define LOVE_ENABLE_LUAHTTPS
+ #endif
++#endif
+ 
+ // Check we have a sane configuration
+-#if !defined(LOVE_WINDOWS) && !defined(LOVE_LINUX) && !defined(LOVE_IOS) && !defined(LOVE_MACOS) && !defined(LOVE_ANDROID)
++#if !defined(LOVE_WINDOWS) && !defined(LOVE_LINUX) && !defined(LOVE_IOS) && !defined(LOVE_MACOS) && !defined(LOVE_ANDROID) && !defined(LOVE_EMSCRIPTEN)
+ #	error Could not detect target platform
+ #endif
+ #if !defined(LOVE_LITTLE_ENDIAN) && !defined(LOVE_BIG_ENDIAN)
+diff --git a/src/common/runtime.h b/src/common/runtime.h
+index 6c35e84b9..66b999db1 100644
+--- a/src/common/runtime.h
++++ b/src/common/runtime.h
+@@ -28,6 +28,10 @@
+ #include "Variant.h"
+ #include "deprecation.h"
+ 
++#ifdef LOVE_EMSCRIPTEN
++#include <emscripten.h>
++#endif 
++
+ // Lua
+ extern "C" {
+ 	#define LUA_COMPAT_ALL
+@@ -694,8 +698,15 @@ int luax_catchexcept(lua_State *L, const T& func)
+ 	}
+ 	catch (const std::exception &e)
+ 	{
++		const char *message = e.what();
+ 		should_error = true;
+-		lua_pushstring(L, e.what());
++		lua_pushstring(L, message);
++
++#ifdef LOVE_EMSCRIPTEN
++		EM_ASM(
++			Module.setExceptionMessage(UTF8ToString($0)), message
++		);
++#endif
+ 	}
+ 
+ 	if (should_error)
+@@ -715,8 +726,15 @@ int luax_catchexcept(lua_State *L, const T& func, const F& finallyfunc)
+ 	}
+ 	catch (const std::exception &e)
+ 	{
++		const char *message = e.what();
+ 		should_error = true;
+-		lua_pushstring(L, e.what());
++		lua_pushstring(L, message);
++
++#ifdef LOVE_EMSCRIPTEN
++		EM_ASM(
++			Module.setExceptionMessage(UTF8ToString($0)), message
++		);
++#endif
+ 	}
+ 
+ 	finallyfunc(should_error);
+diff --git a/src/libraries/enet/libenet/unix.c b/src/libraries/enet/libenet/unix.c
+index 8cbeae5b3..3b00408c7 100644
+--- a/src/libraries/enet/libenet/unix.c
++++ b/src/libraries/enet/libenet/unix.c
+@@ -19,7 +19,7 @@
+ #define ENET_BUILDING_LIB 1
+ #include "enet/enet.h"
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+ #ifdef HAS_POLL
+ #undef HAS_POLL
+ #endif
+diff --git a/src/love.cpp b/src/love.cpp
+index b26796957..54b03a436 100644
+--- a/src/love.cpp
++++ b/src/love.cpp
+@@ -50,6 +50,10 @@ extern "C" {
+ #include "common/ios.h"
+ #endif
+ 
++#ifdef LOVE_EMSCRIPTEN
++#include <emscripten.h>
++#endif 
++
+ #ifdef LOVE_WINDOWS
+ extern "C"
+ {
+@@ -262,12 +266,25 @@ static DoneAction runlove(int argc, char **argv, int &retval, love::Variant &res
+ 	lua_pushvalue(L, -2);
+ 	int stackpos = lua_gettop(L);
+ 	int nres;
++	#ifdef LOVE_EMSCRIPTEN
++	emscripten_set_main_loop_arg([](void *arg) {
++		lua_State *L = static_cast<lua_State *>(arg);
++		int stackpos = lua_gettop(L);
++
++		if (lua_resume(L, 0) == LUA_YIELD) {
++			lua_pop(L, lua_gettop(L) - stackpos);
++		} else {
++			emscripten_cancel_main_loop();
++		};
++	}, (void *)L, 0, 1);
++	#else
+ 	while (love::luax_resume(L, 0, &nres) == LUA_YIELD)
+ #if LUA_VERSION_NUM >= 504
+ 		lua_pop(L, nres);
+ #else
+ 		lua_pop(L, lua_gettop(L) - stackpos);
+ #endif
++	#endif //LOVE_EMSCRIPTEN
+ 
+ 	retval = 0;
+ 	DoneAction done = DONE_QUIT;
+diff --git a/src/modules/audio/Audio.cpp b/src/modules/audio/Audio.cpp
+index 336e9dff3..8e7882939 100644
+--- a/src/modules/audio/Audio.cpp
++++ b/src/modules/audio/Audio.cpp
+@@ -82,6 +82,11 @@ bool Audio::setMixWithSystem(bool mix)
+ #endif
+ }
+ 
++void Audio::poolUpdate()
++{
++	
++}
++
+ void Audio::setPlaybackDevice(const char */*name*/)
+ {
+ 	throw love::Exception("Re-setting output device is not supported.");
+diff --git a/src/modules/audio/Audio.h b/src/modules/audio/Audio.h
+index 1cdf4d050..74c2e3746 100644
+--- a/src/modules/audio/Audio.h
++++ b/src/modules/audio/Audio.h
+@@ -313,6 +313,8 @@ class Audio : public Module
+ 	 */
+ 	virtual void setPlaybackDevice(const char *name);
+ 
++	virtual void poolUpdate();
++	
+ protected:
+ 
+ 	Audio(const char *name);
+diff --git a/src/modules/audio/openal/Audio.cpp b/src/modules/audio/openal/Audio.cpp
+index d206f2db5..919042d95 100644
+--- a/src/modules/audio/openal/Audio.cpp
++++ b/src/modules/audio/openal/Audio.cpp
+@@ -422,6 +422,7 @@ void Audio::getPlaybackDevices(std::vector<std::string> &list)
+ 
+ void Audio::setPlaybackDevice(const char *name)
+ {
++#ifndef LOVE_EMSCRIPTEN
+ #ifndef ALC_SOFT_reopen_device
+ 	typedef ALCboolean (ALC_APIENTRY*LPALCREOPENDEVICESOFT)(ALCdevice *device,
+ 		const ALCchar *deviceName, const ALCint *attribs);
+@@ -442,6 +443,7 @@ void Audio::setPlaybackDevice(const char *name)
+ 
+ 	if (alcReopenDeviceSOFT(device, (const ALCchar *) name, attribs.data()) == ALC_FALSE)
+ 		throw love::Exception("Cannot set output device: %s", alcGetString(device, alcGetError(device)));
++#endif
+ }
+ 
+ void Audio::setVolume(float volume)
+@@ -743,6 +745,12 @@ bool Audio::isEFXsupported() const
+ #endif
+ }
+ 
++
++void Audio::poolUpdate()
++{
++	pool->update();
++}
++
+ bool Audio::setOutputSpatialization(bool enable, const char *filter)
+ {
+ 	requestEnableHRTF = enable;
+diff --git a/src/modules/audio/openal/Audio.h b/src/modules/audio/openal/Audio.h
+index ae265b1d1..9a3d98839 100644
+--- a/src/modules/audio/openal/Audio.h
++++ b/src/modules/audio/openal/Audio.h
+@@ -50,9 +50,14 @@
+ #include <OpenAL-Soft/al.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
+ #include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ namespace love
+@@ -132,6 +137,8 @@ class Audio : public love::audio::Audio
+ 	void getPlaybackDevices(std::vector<std::string> &list);
+ 	void setPlaybackDevice(const char *name);
+ 
++	void poolUpdate();
++
+ private:
+ 
+ 	std::vector<ALint> computeContextAttribs();
+diff --git a/src/modules/audio/openal/Effect.h b/src/modules/audio/openal/Effect.h
+index bff3ddfa0..24704b60a 100644
+--- a/src/modules/audio/openal/Effect.h
++++ b/src/modules/audio/openal/Effect.h
+@@ -34,9 +34,14 @@
+ #include <OpenAL-Soft/alext.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
+ #include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ #include <vector>
+diff --git a/src/modules/audio/openal/Filter.h b/src/modules/audio/openal/Filter.h
+index c8a4bf46f..1738ba73f 100644
+--- a/src/modules/audio/openal/Filter.h
++++ b/src/modules/audio/openal/Filter.h
+@@ -34,9 +34,14 @@
+ #include <OpenAL-Soft/alext.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
+ #include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ #include <vector>
+diff --git a/src/modules/audio/openal/Pool.h b/src/modules/audio/openal/Pool.h
+index f44d7f460..04ca2d3d1 100644
+--- a/src/modules/audio/openal/Pool.h
++++ b/src/modules/audio/openal/Pool.h
+@@ -46,9 +46,14 @@
+ #include <OpenAL-Soft/alext.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
+ #include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ namespace love
+diff --git a/src/modules/audio/openal/RecordingDevice.h b/src/modules/audio/openal/RecordingDevice.h
+index 0ec038f07..20036f464 100644
+--- a/src/modules/audio/openal/RecordingDevice.h
++++ b/src/modules/audio/openal/RecordingDevice.h
+@@ -32,8 +32,14 @@
+ #include <OpenAL-Soft/al.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
++#include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ #include "audio/RecordingDevice.h"
+diff --git a/src/modules/audio/openal/Source.h b/src/modules/audio/openal/Source.h
+index 46d7eee5f..741b48f5e 100644
+--- a/src/modules/audio/openal/Source.h
++++ b/src/modules/audio/openal/Source.h
+@@ -48,8 +48,14 @@
+ #include <OpenAL-Soft/al.h>
+ #endif
+ #else
++#ifdef LOVE_EMSCRIPTEN
++#include <AL/alc.h>
++#include <AL/al.h>
++#else
+ #include <alc.h>
+ #include <al.h>
++#include <alext.h>
++#endif // LOVE_EMSCRIPTEN
+ #endif
+ 
+ namespace love
+diff --git a/src/modules/event/sdl/Event.cpp b/src/modules/event/sdl/Event.cpp
+index 32a034e5a..0d5bc742e 100644
+--- a/src/modules/event/sdl/Event.cpp
++++ b/src/modules/event/sdl/Event.cpp
+@@ -206,6 +206,11 @@ void Event::pump(float waitTimeout)
+ 				push(msg);
+ 		}
+ 	}
++#ifdef LOVE_EMSCRIPTEN
++	auto audio = Module::getInstance<audio::Audio>(Module::M_AUDIO);
++	if (audio)
++		audio->poolUpdate();
++#endif
+ }
+ 
+ Message *Event::wait()
+diff --git a/src/modules/filesystem/Filesystem.cpp b/src/modules/filesystem/Filesystem.cpp
+index bd36265d8..ad6691b46 100644
+--- a/src/modules/filesystem/Filesystem.cpp
++++ b/src/modules/filesystem/Filesystem.cpp
+@@ -226,6 +226,8 @@ std::string Filesystem::getExecutablePath() const
+ 
+ 	return std::string(buffer, len);
+ 
++#elif defined(LOVE_EMSCRIPTEN)
++	return "";
+ #else
+ #error Missing implementation for Filesystem::getExecutablePath!
+ #endif
+diff --git a/src/modules/filesystem/Filesystem.h b/src/modules/filesystem/Filesystem.h
+index 6c0f3e350..5bb57ad94 100644
+--- a/src/modules/filesystem/Filesystem.h
++++ b/src/modules/filesystem/Filesystem.h
+@@ -43,7 +43,7 @@
+ #else
+ #	if defined(LOVE_MACOS) || defined(LOVE_IOS)
+ #		define LOVE_APPDATA_FOLDER "LOVE"
+-#	elif defined(LOVE_LINUX)
++#	elif defined(LOVE_LINUX) || defined(LOVE_EMSCRIPTEN)
+ #		define LOVE_APPDATA_FOLDER "love"
+ #	else
+ #		define LOVE_APPDATA_PREFIX "."
+diff --git a/src/modules/filesystem/physfs/Filesystem.cpp b/src/modules/filesystem/physfs/Filesystem.cpp
+index 5ff5ce706..7ffd57bd8 100644
+--- a/src/modules/filesystem/physfs/Filesystem.cpp
++++ b/src/modules/filesystem/physfs/Filesystem.cpp
+@@ -735,6 +735,30 @@ std::string Filesystem::getFullCommonPath(CommonPath path)
+ 		break;
+ 	}
+ 
++#elif defined(LOVE_EMSCRIPTEN)
++
++	switch (path)
++	{
++	case COMMONPATH_APP_SAVEDIR:
++	case COMMONPATH_APP_DOCUMENTS:
++		// Handled above.
++		break;
++	case COMMONPATH_USER_HOME:
++		fullPaths[path] = normalize(PHYSFS_getUserDir());
++		break;
++	case COMMONPATH_USER_APPDATA:
++		fullPaths[path] = normalize(std::string(getUserDirectory()));
++		break;
++	case COMMONPATH_USER_DESKTOP:
++		fullPaths[path] = normalize(std::string(getUserDirectory()) + "/Desktop/");
++		break;
++	case COMMONPATH_USER_DOCUMENTS:
++		fullPaths[path] = normalize(std::string(getUserDirectory()) + "/Documents/");
++		break;
++	case COMMONPATH_MAX_ENUM:
++		break;
++	}
++
+ #endif
+ 
+ 	if (!fullPaths[path].empty())
+diff --git a/src/modules/font/GlyphData.cpp b/src/modules/font/GlyphData.cpp
+index 8db2e9ea2..2b054dab9 100644
+--- a/src/modules/font/GlyphData.cpp
++++ b/src/modules/font/GlyphData.cpp
+@@ -37,8 +37,13 @@ GlyphData::GlyphData(uint32 glyph, GlyphMetrics glyphMetrics, PixelFormat f)
+ 	, data(nullptr)
+ 	, format(f)
+ {
++#ifdef LOVE_EMSCRIPTEN
++	if (f != PIXELFORMAT_RG8_UNORM && f != PIXELFORMAT_RGBA8_UNORM)
++		throw love::Exception("Invalid GlyphData pixel format.");
++#else
+ 	if (f != PIXELFORMAT_LA8_UNORM && f != PIXELFORMAT_RGBA8_UNORM)
+ 		throw love::Exception("Invalid GlyphData pixel format.");
++#endif
+ 
+ 	if (metrics.width > 0 && metrics.height > 0)
+ 		data = new uint8[metrics.width * metrics.height * getPixelSize()];
+diff --git a/src/modules/font/freetype/TrueTypeRasterizer.cpp b/src/modules/font/freetype/TrueTypeRasterizer.cpp
+index e5f30c76e..128c1bfa1 100644
+--- a/src/modules/font/freetype/TrueTypeRasterizer.cpp
++++ b/src/modules/font/freetype/TrueTypeRasterizer.cpp
+@@ -151,8 +151,12 @@ GlyphData *TrueTypeRasterizer::getGlyphDataForIndex(int index) const
+ 	glyphMetrics.width = bitmap.width;
+ 	glyphMetrics.advance = (int) (ftglyph->advance.x >> 16);
+ 
++#ifdef LOVE_EMSCRIPTEN
+ 	// TODO: https://stackoverflow.com/questions/60526004/how-to-get-glyph-unicode-using-freetype/69730502#69730502
++	GlyphData *glyphData = new GlyphData(0, glyphMetrics, PIXELFORMAT_RG8_UNORM);
++#else
+ 	GlyphData *glyphData = new GlyphData(0, glyphMetrics, PIXELFORMAT_LA8_UNORM);
++#endif
+ 
+ 	const uint8 *pixels = bitmap.buffer;
+ 	uint8 *dest = (uint8 *) glyphData->getData();
+diff --git a/src/modules/graphics/Font.cpp b/src/modules/graphics/Font.cpp
+index 6b882b69c..ac6e99689 100644
+--- a/src/modules/graphics/Font.cpp
++++ b/src/modules/graphics/Font.cpp
+@@ -89,8 +89,13 @@ Font::Font(love::font::Rasterizer *r, const SamplerState &s)
+ 	gd->release();
+ 
+ 	auto gfx = Module::getInstance<Graphics>(Module::M_GRAPHICS);
++
++#ifdef LOVE_EMSCRIPTEN
++	pixelFormat = PIXELFORMAT_RGBA8_UNORM;
++#else
+ 	if (pixelFormat == PIXELFORMAT_LA8_UNORM && !gfx->isPixelFormatSupported(pixelFormat, PIXELFORMATUSAGEFLAGS_SAMPLE))
+ 		pixelFormat = PIXELFORMAT_RGBA8_UNORM;
++#endif
+ 
+ 	vertexAttributesID = gfx->registerVertexAttributes(VertexAttributes(vertexFormat, 0));
+ 
+@@ -278,8 +283,13 @@ const Font::Glyph &Font::addGlyph(love::font::TextShaper::GlyphIndex glyphindex)
+ 
+ 		if (pixelFormat != gd->getFormat())
+ 		{
++#ifdef LOVE_EMSCRIPTEN
++			if (!(pixelFormat == PIXELFORMAT_RGBA8_UNORM && gd->getFormat() == PIXELFORMAT_RG8_UNORM))
++				throw love::Exception("Cannot upload font glyphs to texture atlas: unexpected format conversion.");
++#else
+ 			if (!(pixelFormat == PIXELFORMAT_RGBA8_UNORM && gd->getFormat() == PIXELFORMAT_LA8_UNORM))
+ 				throw love::Exception("Cannot upload font glyphs to texture atlas: unexpected format conversion.");
++#endif
+ 
+ 			const uint8 *src = (const uint8 *) gd->getData();
+ 
+diff --git a/src/modules/graphics/Shader.cpp b/src/modules/graphics/Shader.cpp
+index 318c6b024..48cb0343c 100644
+--- a/src/modules/graphics/Shader.cpp
++++ b/src/modules/graphics/Shader.cpp
+@@ -232,7 +232,7 @@ vec4 love_clipSpaceTransform(vec4 clipPosition) {
+ }
+ )";
+ 
+-static const char vertex_main[] = R"(
++static const char vertex_main_header[] = R"(
+ layout (location = 0) in vec4 VertexPosition;
+ layout (location = 1) in vec4 VertexTexCoord;
+ layout (location = 2) in vec4 VertexColor;
+@@ -241,7 +241,9 @@ out vec4 VaryingTexCoord;
+ out vec4 VaryingColor;
+ 
+ vec4 position(mat4 clipSpaceFromLocal, vec4 localPosition);
++)";
+ 
++static const char vertex_main[] = R"(
+ void main() {
+ 	VaryingTexCoord = VertexTexCoord;
+ 	VaryingColor = gammaCorrectColor(VertexColor) * ConstantColor;
+@@ -250,9 +252,11 @@ void main() {
+ }
+ )";
+ 
+-static const char vertex_main_raw[] = R"(
++static const char vertex_main_raw_header[] = R"(
+ void vertexmain();
++)";
+ 
++static const char vertex_main_raw[] = R"(
+ void main() {
+ 	vertexmain();
+ 	love_Position = love_clipSpaceTransform(love_Position);
+@@ -297,7 +301,7 @@ vec4 VideoTexel(vec2 texcoords) {
+ }
+ )";
+ 
+-static const char pixel_main[] = R"(
++static const char pixel_main_header[] = R"(
+ layout (location = 0) out vec4 love_PixelColor;
+ 
+ uniform sampler2D MainTex;
+@@ -305,13 +309,15 @@ in highp vec4 VaryingTexCoord;
+ in mediump vec4 VaryingColor;
+ 
+ vec4 effect(vec4 vcolor, Image tex, vec2 texcoord, vec2 pixcoord);
++)";
+ 
++static const char pixel_main[] = R"(
+ void main() {
+ 	love_PixelColor = effect(VaryingColor, MainTex, VaryingTexCoord.st, love_PixelCoord);
+ }
+ )";
+ 
+-static const char pixel_main_custom[] = R"(
++static const char pixel_main_custom_header[] = R"(
+ // Some drivers seem to make the pixel shader do more work when multiple
+ // pixel shader outputs are defined, even when only one is actually used.
+ // TODO: We should use reflection or something instead of this, to determine
+@@ -333,15 +339,19 @@ in highp vec4 VaryingTexCoord;
+ in mediump vec4 VaryingColor;
+ 
+ void effect();
++)";
+ 
++static const char pixel_main_custom[] = R"(
+ void main() {
+ 	effect();
+ }
+ )";
+ 
+-static const char pixel_main_raw[] = R"(
++static const char pixel_main_raw_header[] = R"(
+ void pixelmain();
++)";
+ 
++static const char pixel_main_raw[] = R"(
+ void main() {
+ 	pixelmain();
+ }
+@@ -369,6 +379,9 @@ void main() {
+ }
+ )";
+ 
++static const char empty[] = R"(
++)";
++
+ struct StageInfo
+ {
+ 	const char *name;
+@@ -387,6 +400,13 @@ static const StageInfo stageInfo[] =
+ 	{ "COMPUTE", compute_header, compute_uniforms, compute_functions, compute_main, compute_main, compute_main },
+ };
+ 
++static const StageInfo stageInfo_header[] =
++{
++	{ "VERTEX", empty, empty, empty, vertex_main_header, vertex_main_header, vertex_main_raw_header },
++	{ "PIXEL", empty, empty, empty, pixel_main_header, pixel_main_custom_header, pixel_main_raw_header },
++	{ "COMPUTE", empty, empty, empty, empty, empty, empty },
++};
++
+ static_assert((sizeof(stageInfo) / sizeof(StageInfo)) == SHADERSTAGE_MAX_ENUM, "Stages array size must match ShaderStage enum.");
+ 
+ struct Version
+@@ -605,6 +625,7 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+ 	Language lang = info.language;
+ 
+ 	glsl::StageInfo stageinfo = glsl::stageInfo[stage];
++	glsl::StageInfo stageinfo_header = glsl::stageInfo_header[stage];
+ 
+ 	std::stringstream ss;
+ 
+@@ -628,6 +649,18 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+ 	ss << glsl::global_functions;
+ 	ss << stageinfo.functions;
+ 
++	if (info.stages[stage] == ENTRYPOINT_HIGHLEVEL)
++		ss << stageinfo_header.main;
++	else if (info.stages[stage] == ENTRYPOINT_CUSTOM)
++		ss << stageinfo_header.main_custom;
++	else if (info.stages[stage] == ENTRYPOINT_RAW)
++		ss << stageinfo_header.main_raw;
++	else
++		throw love::Exception("Unknown shader entry point %d", info.stages[stage]);
++
++	ss << "#line 1\n";
++	ss << code;
++
+ 	if (info.stages[stage] == ENTRYPOINT_HIGHLEVEL)
+ 		ss << stageinfo.main;
+ 	else if (info.stages[stage] == ENTRYPOINT_CUSTOM)
+@@ -636,8 +669,6 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+ 		ss << stageinfo.main_raw;
+ 	else
+ 		throw love::Exception("Unknown shader entry point %d", info.stages[stage]);
+-	ss << "#line 1\n";
+-	ss << code;
+ 
+ 	return ss.str();
+ }
+diff --git a/src/modules/system/System.cpp b/src/modules/system/System.cpp
+index 0f974b619..d62d344d6 100644
+--- a/src/modules/system/System.cpp
++++ b/src/modules/system/System.cpp
+@@ -52,6 +52,8 @@ const char *System::getOS()
+ 	return "Android";
+ #elif defined(LOVE_LINUX)
+ 	return "Linux";
++#elif defined(LOVE_EMSCRIPTEN)
++	return "Web";
+ #else
+ 	return "Unknown";
+ #endif
+diff --git a/src/modules/timer/Timer.cpp b/src/modules/timer/Timer.cpp
+index c9c602f3d..84b519598 100644
+--- a/src/modules/timer/Timer.cpp
++++ b/src/modules/timer/Timer.cpp
+@@ -35,6 +35,8 @@
+ #include <unistd.h>
+ #include <time.h>
+ #include <sys/time.h>
++#elif defined(LOVE_EMSCRIPTEN)
++#include <emscripten.h>
+ #endif
+ 
+ namespace love
+@@ -187,6 +189,13 @@ double Timer::getTime()
+ 	return (double) rel.QuadPart / (double) freq.QuadPart;
+ }
+ 
++#elif defined(LOVE_EMSCRIPTEN)
++
++double Timer::getTime()
++{
++	return emscripten_get_now() / 1000.0;
++}
++
+ #endif
+ 
+ } // timer
+diff --git a/src/modules/window/sdl/Window.cpp b/src/modules/window/sdl/Window.cpp
+index 50d09680b..15a1d45bb 100644
+--- a/src/modules/window/sdl/Window.cpp
++++ b/src/modules/window/sdl/Window.cpp
+@@ -398,6 +398,7 @@ bool Window::createWindowAndContext(int x, int y, int w, int h, Uint32 windowfla
+ 			}
+ 		}
+ 	}
++
+ #ifdef LOVE_GRAPHICS_METAL
+ 	else if (renderer == graphics::RENDERER_METAL)
+ 	{
+@@ -1617,8 +1618,9 @@ void Window::showFileDialog(const FileDialogData &data, FileDialogCallback callb
+ 	}
+ 
+ 	SDL_SetBooleanProperty(state->props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, data.multiSelect);
+-
++#ifndef LOVE_EMSCRIPTEN
+ 	SDL_ShowFileDialogWithProperties(sdltype, fileDialogCallbackSDL, state, state->props);
++#endif
+ }
+ 
+ void Window::requestAttention(bool continuous)
+diff --git a/src/scripts/EmscriptenPersistence.js b/src/scripts/EmscriptenPersistence.js
+new file mode 100644
+index 000000000..501ab6417
+--- /dev/null
++++ b/src/scripts/EmscriptenPersistence.js
+@@ -0,0 +1,21 @@
++if (typeof ENVIRONMENT_IS_PTHREAD === 'undefined' || !ENVIRONMENT_IS_PTHREAD) {
++	Module.addRunDependency('IDBFS_sync');
++	FS.mkdir('/home/web_user/love');
++	FS.mount(IDBFS, {}, '/home/web_user/love');
++
++	FS.syncfs(true, function (err) {
++	  if (err) {
++	    Module['printErr'](err);
++	  } else {
++	    Module.removeRunDependency('IDBFS_sync');
++	  }
++	});
++  
++	window.addEventListener('beforeunload', function(event) {
++		FS.syncfs(false, function (err) {
++			if (err) {
++				Module['printErr'](err);
++			}
++		});	
++	});
++}

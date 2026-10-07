@@ -2,4 +2,6 @@ games/**
 !games/games.json
 !games/nogame.love
 /docs/
+build_love12/
+!tools/*.bat
 *.bat
