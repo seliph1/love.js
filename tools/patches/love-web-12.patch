@@ -388,12 +388,13 @@ index ae265b1d1..9a3d98839 100644
  #endif
  
  namespace love
-@@ -132,6 +137,8 @@ class Audio : public love::audio::Audio
- 	void getPlaybackDevices(std::vector<std::string> &list);
- 	void setPlaybackDevice(const char *name);
- 
-+	void poolUpdate();
+@@ -131,6 +136,8 @@ class Audio : public love::audio::Audio
+ 	std::string getPlaybackDevice() override;
+ 	void getPlaybackDevices(std::vector<std::string> &list) override;
+ 	void setPlaybackDevice(const char *name) override;
 +
++	void poolUpdate() override;
+ 
  private:
  
  	std::vector<ALint> computeContextAttribs();
