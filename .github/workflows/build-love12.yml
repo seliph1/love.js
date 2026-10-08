@@ -62,6 +62,10 @@ jobs:
           cd build
           ninja love
 
+      - name: Post-process WebAssembly and JavaScript Runtime
+        run: |
+          node tools/postprocess_love_js.js build/love/love.js
+
       - name: Prepare Artifacts
         run: |
           mkdir -p dist

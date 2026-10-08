@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 98166cfe3..d51927e97 100644
+index 239b39938..7e66dc449 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -643,69 +643,80 @@ add_library(love_graphics_opengl STATIC
@@ -135,7 +135,7 @@ index 98166cfe3..d51927e97 100644
  endif()
  
  #
-@@ -1993,7 +2004,37 @@ if(ANDROID)
+@@ -2004,7 +2015,41 @@ if(ANDROID)
  	add_library(love SHARED) # On Android, the LOVE main entrypoint needs to be compiled as shared library
  	target_link_libraries(liblove android)
  else()
@@ -160,6 +160,10 @@ index 98166cfe3..d51927e97 100644
 +			"-s EXPORTED_FUNCTIONS=\"['_main', '_malloc']\""
 +			"-s EXPORTED_RUNTIME_METHODS=HEAPU8"
 +			"-s ALLOW_MEMORY_GROWTH=1" # for dynamic resizing of memory, should not have a performance impact as using WASM
++			"-s ALLOW_TABLE_GROWTH=1"
++			"-s STACK_SIZE=8388608"
++			"-s INITIAL_MEMORY=67108864"
++			"--profiling-funcs"
 +			"-s FORCE_FILESYSTEM=1" # to fix Module.addDependency not existing
 +			"-lidbfs.js" # to fix the ReferenceError: IDBFS is not defined
 +			"-lwebsocket.js" # websocket API
@@ -175,7 +179,7 @@ index 98166cfe3..d51927e97 100644
  
  target_sources(love PRIVATE src/love.cpp)
 diff --git a/src/common/config.h b/src/common/config.h
-index 63f507d92..b6a43e724 100644
+index e52e2209f..f3d70463f 100644
 --- a/src/common/config.h
 +++ b/src/common/config.h
 @@ -131,6 +131,10 @@
@@ -205,7 +209,7 @@ index 63f507d92..b6a43e724 100644
  #endif
  #if !defined(LOVE_LITTLE_ENDIAN) && !defined(LOVE_BIG_ENDIAN)
 diff --git a/src/common/runtime.h b/src/common/runtime.h
-index 6c35e84b9..66b999db1 100644
+index 1228ce010..25540a0cd 100644
 --- a/src/common/runtime.h
 +++ b/src/common/runtime.h
 @@ -28,6 +28,10 @@
@@ -214,12 +218,12 @@ index 6c35e84b9..66b999db1 100644
  
 +#ifdef LOVE_EMSCRIPTEN
 +#include <emscripten.h>
-+#endif 
++#endif
 +
  // Lua
  extern "C" {
  	#define LUA_COMPAT_ALL
-@@ -694,8 +698,15 @@ int luax_catchexcept(lua_State *L, const T& func)
+@@ -702,8 +706,15 @@ int luax_catchexcept(lua_State *L, const T& func)
  	}
  	catch (const std::exception &e)
  	{
@@ -236,7 +240,7 @@ index 6c35e84b9..66b999db1 100644
  	}
  
  	if (should_error)
-@@ -715,8 +726,15 @@ int luax_catchexcept(lua_State *L, const T& func, const F& finallyfunc)
+@@ -723,8 +734,15 @@ int luax_catchexcept(lua_State *L, const T& func, const F& finallyfunc)
  	}
  	catch (const std::exception &e)
  	{
@@ -267,7 +271,7 @@ index 8cbeae5b3..3b00408c7 100644
  #undef HAS_POLL
  #endif
 diff --git a/src/love.cpp b/src/love.cpp
-index b26796957..54b03a436 100644
+index 8db471fe3..60c9c4c34 100644
 --- a/src/love.cpp
 +++ b/src/love.cpp
 @@ -50,6 +50,10 @@ extern "C" {
@@ -276,7 +280,7 @@ index b26796957..54b03a436 100644
  
 +#ifdef LOVE_EMSCRIPTEN
 +#include <emscripten.h>
-+#endif 
++#endif
 +
  #ifdef LOVE_WINDOWS
  extern "C"
@@ -308,7 +312,7 @@ index b26796957..54b03a436 100644
  	retval = 0;
  	DoneAction done = DONE_QUIT;
 diff --git a/src/modules/audio/Audio.cpp b/src/modules/audio/Audio.cpp
-index 336e9dff3..8e7882939 100644
+index 3e0939b97..ed3fedf07 100644
 --- a/src/modules/audio/Audio.cpp
 +++ b/src/modules/audio/Audio.cpp
 @@ -82,6 +82,11 @@ bool Audio::setMixWithSystem(bool mix)
@@ -317,14 +321,14 @@ index 336e9dff3..8e7882939 100644
  
 +void Audio::poolUpdate()
 +{
-+	
++
 +}
 +
  void Audio::setPlaybackDevice(const char */*name*/)
  {
  	throw love::Exception("Re-setting output device is not supported.");
 diff --git a/src/modules/audio/Audio.h b/src/modules/audio/Audio.h
-index 1cdf4d050..74c2e3746 100644
+index bee218219..0dc7c4859 100644
 --- a/src/modules/audio/Audio.h
 +++ b/src/modules/audio/Audio.h
 @@ -313,6 +313,8 @@ class Audio : public Module
@@ -332,12 +336,12 @@ index 1cdf4d050..74c2e3746 100644
  	virtual void setPlaybackDevice(const char *name);
  
 +	virtual void poolUpdate();
-+	
++
  protected:
  
  	Audio(const char *name);
 diff --git a/src/modules/audio/openal/Audio.cpp b/src/modules/audio/openal/Audio.cpp
-index d206f2db5..919042d95 100644
+index b5497079a..b7eeeab75 100644
 --- a/src/modules/audio/openal/Audio.cpp
 +++ b/src/modules/audio/openal/Audio.cpp
 @@ -422,6 +422,7 @@ void Audio::getPlaybackDevices(std::vector<std::string> &list)
@@ -370,7 +374,7 @@ index d206f2db5..919042d95 100644
  {
  	requestEnableHRTF = enable;
 diff --git a/src/modules/audio/openal/Audio.h b/src/modules/audio/openal/Audio.h
-index ae265b1d1..9a3d98839 100644
+index 990bbcf5c..fa7c9926b 100644
 --- a/src/modules/audio/openal/Audio.h
 +++ b/src/modules/audio/openal/Audio.h
 @@ -50,9 +50,14 @@
@@ -388,18 +392,17 @@ index ae265b1d1..9a3d98839 100644
  #endif
  
  namespace love
-@@ -131,6 +136,8 @@ class Audio : public love::audio::Audio
- 	std::string getPlaybackDevice() override;
+@@ -132,6 +137,8 @@ class Audio : public love::audio::Audio
  	void getPlaybackDevices(std::vector<std::string> &list) override;
  	void setPlaybackDevice(const char *name) override;
-+
-+	void poolUpdate() override;
  
++	void poolUpdate() override;
++
  private:
  
  	std::vector<ALint> computeContextAttribs();
 diff --git a/src/modules/audio/openal/Effect.h b/src/modules/audio/openal/Effect.h
-index bff3ddfa0..24704b60a 100644
+index 745cf16f1..e9a7aa15d 100644
 --- a/src/modules/audio/openal/Effect.h
 +++ b/src/modules/audio/openal/Effect.h
 @@ -34,9 +34,14 @@
@@ -418,7 +421,7 @@ index bff3ddfa0..24704b60a 100644
  
  #include <vector>
 diff --git a/src/modules/audio/openal/Filter.h b/src/modules/audio/openal/Filter.h
-index c8a4bf46f..1738ba73f 100644
+index f8450063a..80e717612 100644
 --- a/src/modules/audio/openal/Filter.h
 +++ b/src/modules/audio/openal/Filter.h
 @@ -34,9 +34,14 @@
@@ -437,7 +440,7 @@ index c8a4bf46f..1738ba73f 100644
  
  #include <vector>
 diff --git a/src/modules/audio/openal/Pool.h b/src/modules/audio/openal/Pool.h
-index f44d7f460..04ca2d3d1 100644
+index 477561353..7bdd28c0f 100644
 --- a/src/modules/audio/openal/Pool.h
 +++ b/src/modules/audio/openal/Pool.h
 @@ -46,9 +46,14 @@
@@ -456,7 +459,7 @@ index f44d7f460..04ca2d3d1 100644
  
  namespace love
 diff --git a/src/modules/audio/openal/RecordingDevice.h b/src/modules/audio/openal/RecordingDevice.h
-index 0ec038f07..20036f464 100644
+index d6f9ab51a..d38b0073b 100644
 --- a/src/modules/audio/openal/RecordingDevice.h
 +++ b/src/modules/audio/openal/RecordingDevice.h
 @@ -32,8 +32,14 @@
@@ -475,7 +478,7 @@ index 0ec038f07..20036f464 100644
  
  #include "audio/RecordingDevice.h"
 diff --git a/src/modules/audio/openal/Source.h b/src/modules/audio/openal/Source.h
-index 46d7eee5f..741b48f5e 100644
+index bece72379..0d68b4714 100644
 --- a/src/modules/audio/openal/Source.h
 +++ b/src/modules/audio/openal/Source.h
 @@ -48,8 +48,14 @@
@@ -494,7 +497,7 @@ index 46d7eee5f..741b48f5e 100644
  
  namespace love
 diff --git a/src/modules/event/sdl/Event.cpp b/src/modules/event/sdl/Event.cpp
-index 32a034e5a..0d5bc742e 100644
+index f1eb1dcd7..5ce924b4f 100644
 --- a/src/modules/event/sdl/Event.cpp
 +++ b/src/modules/event/sdl/Event.cpp
 @@ -206,6 +206,11 @@ void Event::pump(float waitTimeout)
@@ -510,7 +513,7 @@ index 32a034e5a..0d5bc742e 100644
  
  Message *Event::wait()
 diff --git a/src/modules/filesystem/Filesystem.cpp b/src/modules/filesystem/Filesystem.cpp
-index bd36265d8..ad6691b46 100644
+index 9f188d20b..ef42cf0b0 100644
 --- a/src/modules/filesystem/Filesystem.cpp
 +++ b/src/modules/filesystem/Filesystem.cpp
 @@ -226,6 +226,8 @@ std::string Filesystem::getExecutablePath() const
@@ -523,7 +526,7 @@ index bd36265d8..ad6691b46 100644
  #error Missing implementation for Filesystem::getExecutablePath!
  #endif
 diff --git a/src/modules/filesystem/Filesystem.h b/src/modules/filesystem/Filesystem.h
-index 6c0f3e350..5bb57ad94 100644
+index 14d292949..4669cca7e 100644
 --- a/src/modules/filesystem/Filesystem.h
 +++ b/src/modules/filesystem/Filesystem.h
 @@ -43,7 +43,7 @@
@@ -536,10 +539,10 @@ index 6c0f3e350..5bb57ad94 100644
  #	else
  #		define LOVE_APPDATA_PREFIX "."
 diff --git a/src/modules/filesystem/physfs/Filesystem.cpp b/src/modules/filesystem/physfs/Filesystem.cpp
-index 5ff5ce706..7ffd57bd8 100644
+index b32d06654..f422e2758 100644
 --- a/src/modules/filesystem/physfs/Filesystem.cpp
 +++ b/src/modules/filesystem/physfs/Filesystem.cpp
-@@ -735,6 +735,30 @@ std::string Filesystem::getFullCommonPath(CommonPath path)
+@@ -736,6 +736,30 @@ std::string Filesystem::getFullCommonPath(CommonPath path)
  		break;
  	}
  
@@ -571,7 +574,7 @@ index 5ff5ce706..7ffd57bd8 100644
  
  	if (!fullPaths[path].empty())
 diff --git a/src/modules/font/GlyphData.cpp b/src/modules/font/GlyphData.cpp
-index 8db2e9ea2..2b054dab9 100644
+index 5bbe8c4b2..5b83b0078 100644
 --- a/src/modules/font/GlyphData.cpp
 +++ b/src/modules/font/GlyphData.cpp
 @@ -37,8 +37,13 @@ GlyphData::GlyphData(uint32 glyph, GlyphMetrics glyphMetrics, PixelFormat f)
@@ -589,7 +592,7 @@ index 8db2e9ea2..2b054dab9 100644
  	if (metrics.width > 0 && metrics.height > 0)
  		data = new uint8[metrics.width * metrics.height * getPixelSize()];
 diff --git a/src/modules/font/freetype/TrueTypeRasterizer.cpp b/src/modules/font/freetype/TrueTypeRasterizer.cpp
-index e5f30c76e..128c1bfa1 100644
+index fcbc65a36..2243302f2 100644
 --- a/src/modules/font/freetype/TrueTypeRasterizer.cpp
 +++ b/src/modules/font/freetype/TrueTypeRasterizer.cpp
 @@ -151,8 +151,12 @@ GlyphData *TrueTypeRasterizer::getGlyphDataForIndex(int index) const
@@ -606,7 +609,7 @@ index e5f30c76e..128c1bfa1 100644
  	const uint8 *pixels = bitmap.buffer;
  	uint8 *dest = (uint8 *) glyphData->getData();
 diff --git a/src/modules/graphics/Font.cpp b/src/modules/graphics/Font.cpp
-index 6b882b69c..ac6e99689 100644
+index 4cb6ffb3c..5f773ee3a 100644
 --- a/src/modules/graphics/Font.cpp
 +++ b/src/modules/graphics/Font.cpp
 @@ -89,8 +89,13 @@ Font::Font(love::font::Rasterizer *r, const SamplerState &s)
@@ -637,11 +640,35 @@ index 6b882b69c..ac6e99689 100644
  
  			const uint8 *src = (const uint8 *) gd->getData();
  
+diff --git a/src/modules/graphics/Graphics.cpp b/src/modules/graphics/Graphics.cpp
+index 50930f11c..a50fdb7ee 100644
+--- a/src/modules/graphics/Graphics.cpp
++++ b/src/modules/graphics/Graphics.cpp
+@@ -422,7 +422,11 @@ Shader *Graphics::newShader(const std::vector<std::string> &stagessource, const
+ 		}
+ 
+ 		if (!isanystage)
++		{
++			::printf("[DEBUG LÖVE SHADER] FAILED TO PARSE! Source length=%zu\n", source.length());
++			::printf("[DEBUG LÖVE SHADER] Content:\n%s\n", source.c_str());
+ 			throw love::Exception("Could not parse shader code (missing shader entry point function such as 'position' or 'effect')");
++		}
+ 	}
+ 
+ 	for (int i = 0; i < SHADERSTAGE_MAX_ENUM; i++)
 diff --git a/src/modules/graphics/Shader.cpp b/src/modules/graphics/Shader.cpp
-index 318c6b024..48cb0343c 100644
+index 90d286e27..fe13530b8 100644
 --- a/src/modules/graphics/Shader.cpp
 +++ b/src/modules/graphics/Shader.cpp
-@@ -232,7 +232,7 @@ vec4 love_clipSpaceTransform(vec4 clipPosition) {
+@@ -34,7 +34,6 @@
+ 
+ // C++
+ #include <string>
+-#include <regex>
+ #include <sstream>
+ 
+ namespace love
+@@ -235,7 +234,7 @@ vec4 love_clipSpaceTransform(vec4 clipPosition) {
  }
  )";
  
@@ -650,7 +677,7 @@ index 318c6b024..48cb0343c 100644
  layout (location = 0) in vec4 VertexPosition;
  layout (location = 1) in vec4 VertexTexCoord;
  layout (location = 2) in vec4 VertexColor;
-@@ -241,7 +241,9 @@ out vec4 VaryingTexCoord;
+@@ -244,7 +243,9 @@ out vec4 VaryingTexCoord;
  out vec4 VaryingColor;
  
  vec4 position(mat4 clipSpaceFromLocal, vec4 localPosition);
@@ -660,7 +687,7 @@ index 318c6b024..48cb0343c 100644
  void main() {
  	VaryingTexCoord = VertexTexCoord;
  	VaryingColor = gammaCorrectColor(VertexColor) * ConstantColor;
-@@ -250,9 +252,11 @@ void main() {
+@@ -253,9 +254,11 @@ void main() {
  }
  )";
  
@@ -673,7 +700,7 @@ index 318c6b024..48cb0343c 100644
  void main() {
  	vertexmain();
  	love_Position = love_clipSpaceTransform(love_Position);
-@@ -297,7 +301,7 @@ vec4 VideoTexel(vec2 texcoords) {
+@@ -300,7 +303,7 @@ vec4 VideoTexel(vec2 texcoords) {
  }
  )";
  
@@ -682,7 +709,7 @@ index 318c6b024..48cb0343c 100644
  layout (location = 0) out vec4 love_PixelColor;
  
  uniform sampler2D MainTex;
-@@ -305,13 +309,15 @@ in highp vec4 VaryingTexCoord;
+@@ -308,13 +311,15 @@ in highp vec4 VaryingTexCoord;
  in mediump vec4 VaryingColor;
  
  vec4 effect(vec4 vcolor, Image tex, vec2 texcoord, vec2 pixcoord);
@@ -699,7 +726,7 @@ index 318c6b024..48cb0343c 100644
  // Some drivers seem to make the pixel shader do more work when multiple
  // pixel shader outputs are defined, even when only one is actually used.
  // TODO: We should use reflection or something instead of this, to determine
-@@ -333,15 +339,19 @@ in highp vec4 VaryingTexCoord;
+@@ -336,15 +341,19 @@ in highp vec4 VaryingTexCoord;
  in mediump vec4 VaryingColor;
  
  void effect();
@@ -720,7 +747,7 @@ index 318c6b024..48cb0343c 100644
  void main() {
  	pixelmain();
  }
-@@ -369,6 +379,9 @@ void main() {
+@@ -372,6 +381,9 @@ void main() {
  }
  )";
  
@@ -730,7 +757,7 @@ index 318c6b024..48cb0343c 100644
  struct StageInfo
  {
  	const char *name;
-@@ -387,6 +400,13 @@ static const StageInfo stageInfo[] =
+@@ -390,15 +402,22 @@ static const StageInfo stageInfo[] =
  	{ "COMPUTE", compute_header, compute_uniforms, compute_functions, compute_main, compute_main, compute_main },
  };
  
@@ -744,7 +771,146 @@ index 318c6b024..48cb0343c 100644
  static_assert((sizeof(stageInfo) / sizeof(StageInfo)) == SHADERSTAGE_MAX_ENUM, "Stages array size must match ShaderStage enum.");
  
  struct Version
-@@ -605,6 +625,7 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+ {
+-	std::string glsl;
+-	std::string glsles;
++	const char *glsl;
++	const char *glsles;
+ };
+ 
+-// Indexed by Shader::Version
++// Indexed by Shader::Language
+ static const Version versions[] =
+ {
+ 	{ "#version 330 core", "#version 300 es" },
+@@ -496,36 +515,85 @@ static bool textSearch(const std::string &src, const std::string &str, const std
+ 	return false;
+ }
+ 
+-static bool regexSearch(const std::string &src, const std::string &rstr, const std::vector<Range> &comments)
++static bool isWhitespace(char c)
++{
++	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
++}
++
++static bool isIdentChar(char c)
+ {
+-	std::regex r(rstr);
++	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
++}
+ 
+-	for (auto it = std::sregex_iterator(src.begin(), src.end(), r); it != std::sregex_iterator(); it++)
++static bool tokenSearch(const std::string &src, const std::string &rtype, const std::string &name, const std::vector<Range> &comments)
++{
++	size_t pos = 0;
++	while ((pos = src.find(name, pos)) != std::string::npos)
+ 	{
+-		const std::smatch &m = *it;
+-		if (!inComment(m.position(), comments))
+-			return true;
+-	}
++		if (inComment(pos, comments))
++		{
++			pos += name.length();
++			continue;
++		}
++
++		size_t before = pos;
++		while (before > 0 && isWhitespace(src[before - 1]))
++			before--;
++
++		if (before < pos && before >= rtype.length() && src.compare(before - rtype.length(), rtype.length(), rtype) == 0)
++		{
++			size_t boundary = before - rtype.length();
++			if (boundary == 0 || !isIdentChar(src[boundary - 1]))
++			{
++				size_t after = pos + name.length();
++				while (after < src.length() && isWhitespace(src[after]))
++					after++;
++
++				if (after < src.length() && src[after] == '(')
++					return true;
++			}
++		}
+ 
++		pos += name.length();
++	}
+ 	return false;
+ }
+ 
++static bool matchEntryPoint(const std::string &src, const std::string &rtype, const std::string &name, const std::vector<Range> &comments)
++{
++	return tokenSearch(src, rtype, name, comments);
++}
++
+ static Shader::Language getTargetLanguage(const std::string &src)
+ {
+-	std::regex r("^\\s*#pragma language (\\w+)");
+-	std::smatch m;
+-	std::string langstr = std::regex_search(src, m, r) && m.size() > 1 ? m[1] : std::string("glsl3");
+-	Shader::Language lang = Shader::LANGUAGE_MAX_ENUM;
+-	Shader::getConstant(langstr.c_str(), lang);
+-	return lang;
++	size_t pos = src.find("#pragma language");
++	if (pos != std::string::npos)
++	{
++		pos += 16;
++		while (pos < src.size() && (src[pos] == ' ' || src[pos] == '\t'))
++			pos++;
++
++		size_t end = pos;
++		while (end < src.size() && isIdentChar(src[end]))
++			end++;
++
++		if (end > pos)
++		{
++			std::string langstr = src.substr(pos, end - pos);
++			Shader::Language lang = Shader::LANGUAGE_MAX_ENUM;
++			if (Shader::getConstant(langstr.c_str(), lang))
++				return lang;
++		}
++	}
++	return Shader::LANGUAGE_GLSL3;
+ }
+ 
+ static Shader::EntryPoint getVertexEntryPoint(const std::string &src, const std::vector<Range> &comments)
+ {
+-	if (regexSearch(src, "void\\s+vertexmain\\s*\\(", comments))
++	if (matchEntryPoint(src, "void", "vertexmain", comments))
+ 		return Shader::ENTRYPOINT_RAW;
+ 
+-	if (regexSearch(src, "vec4\\s+position\\s*\\(", comments))
++	if (matchEntryPoint(src, "vec4", "position", comments))
+ 		return Shader::ENTRYPOINT_HIGHLEVEL;
+ 
+ 	return Shader::ENTRYPOINT_NONE;
+@@ -535,13 +603,13 @@ static Shader::EntryPoint getPixelEntryPoint(const std::string &src, const std::
+ {
+ 	mrt = false;
+ 
+-	if (regexSearch(src, "void\\s+pixelmain\\s*\\(", comments))
++	if (matchEntryPoint(src, "void", "pixelmain", comments))
+ 		return Shader::ENTRYPOINT_RAW;
+ 
+-	if (regexSearch(src, "vec4\\s+effect\\s*\\(", comments))
++	if (matchEntryPoint(src, "vec4", "effect", comments))
+ 		return Shader::ENTRYPOINT_HIGHLEVEL;
+ 
+-	if (regexSearch(src, "void\\s+effect\\s*\\(", comments))
++	if (matchEntryPoint(src, "void", "effect", comments))
+ 	{
+ 		if (textSearch(src, "love_RenderTargets", comments) || textSearch(src, "love_Canvases", comments))
+ 			mrt = true;
+@@ -553,7 +621,7 @@ static Shader::EntryPoint getPixelEntryPoint(const std::string &src, const std::
+ 
+ static Shader::EntryPoint getComputeEntryPoint(const std::string &src, const std::vector<Range> &comments)
+ {
+-	if (regexSearch(src, "void\\s+computemain\\s*\\(", comments))
++	if (matchEntryPoint(src, "void", "computemain", comments))
+ 		return Shader::ENTRYPOINT_RAW;
+ 
+ 	return Shader::ENTRYPOINT_NONE;
+@@ -608,6 +676,7 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
  	Language lang = info.language;
  
  	glsl::StageInfo stageinfo = glsl::stageInfo[stage];
@@ -752,7 +918,7 @@ index 318c6b024..48cb0343c 100644
  
  	std::stringstream ss;
  
-@@ -628,6 +649,18 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+@@ -631,6 +700,18 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
  	ss << glsl::global_functions;
  	ss << stageinfo.functions;
  
@@ -771,7 +937,7 @@ index 318c6b024..48cb0343c 100644
  	if (info.stages[stage] == ENTRYPOINT_HIGHLEVEL)
  		ss << stageinfo.main;
  	else if (info.stages[stage] == ENTRYPOINT_CUSTOM)
-@@ -636,8 +669,6 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
+@@ -639,8 +720,6 @@ std::string Shader::createShaderStageCode(Graphics *gfx, ShaderStageType stage,
  		ss << stageinfo.main_raw;
  	else
  		throw love::Exception("Unknown shader entry point %d", info.stages[stage]);
@@ -780,8 +946,41 @@ index 318c6b024..48cb0343c 100644
  
  	return ss.str();
  }
+diff --git a/src/modules/graphics/ShaderStage.cpp b/src/modules/graphics/ShaderStage.cpp
+index 62f5c3289..8dc586ff3 100644
+--- a/src/modules/graphics/ShaderStage.cpp
++++ b/src/modules/graphics/ShaderStage.cpp
+@@ -55,10 +55,13 @@ ShaderStage::ShaderStage(Graphics */*gfx*/, ShaderStageType stage, const std::st
+ 	int srclen = (int) glsl.length();
+ 	glslangShader->setStringsWithLengths(&csrc, &srclen, 1);
+ 
+-	bool forcedefault = false;
++	::printf("[DEBUG ShaderStage] stage=%d gles=%d defaultver=%d defaultprof=%d srclen=%d\n", (int)stage, (int)gles, defaultversion, (int)defaultprofile, srclen);
++	::printf("[DEBUG ShaderStage] first 300 chars of csrc:\n---\n%.300s\n---\n", csrc);
++
++	bool forcedefault = true;
+ 	bool forwardcompat = true;
+ 
+-	if (!glslangShader->parse(GetResources(), defaultversion, defaultprofile, forcedefault, forwardcompat, (EShMessages)(EShMsgSuppressWarnings | EshMsgOverlappingLocations)))
++	if (!glslangShader->parse(GetResources(), defaultversion, defaultprofile, forcedefault, forwardcompat, (EShMessages)(EShMsgSuppressWarnings | EshMsgOverlappingLocations | EShMsgRelaxedErrors)))
+ 	{
+ 		const char *stagename = "unknown";
+ 		getConstant(stage, stagename);
+diff --git a/src/modules/graphics/opengl/OpenGL.cpp b/src/modules/graphics/opengl/OpenGL.cpp
+index 68b682982..2cd95bee0 100644
+--- a/src/modules/graphics/opengl/OpenGL.cpp
++++ b/src/modules/graphics/opengl/OpenGL.cpp
+@@ -828,6 +828,8 @@ void OpenGL::setEnableState(EnableState enablestate, bool enable)
+ 		glstate = GL_CULL_FACE;
+ 		break;
+ 	case ENABLE_FRAMEBUFFER_SRGB:
++		if (GLAD_ES_VERSION_2_0)
++			return;
+ 		glstate = GL_FRAMEBUFFER_SRGB;
+ 		break;
+ 	case ENABLE_MAX_ENUM:
 diff --git a/src/modules/system/System.cpp b/src/modules/system/System.cpp
-index 0f974b619..d62d344d6 100644
+index 35809e820..f78cf2457 100644
 --- a/src/modules/system/System.cpp
 +++ b/src/modules/system/System.cpp
 @@ -52,6 +52,8 @@ const char *System::getOS()
@@ -794,7 +993,7 @@ index 0f974b619..d62d344d6 100644
  	return "Unknown";
  #endif
 diff --git a/src/modules/timer/Timer.cpp b/src/modules/timer/Timer.cpp
-index c9c602f3d..84b519598 100644
+index d81dcb888..47c5cf894 100644
 --- a/src/modules/timer/Timer.cpp
 +++ b/src/modules/timer/Timer.cpp
 @@ -35,6 +35,8 @@
@@ -821,10 +1020,10 @@ index c9c602f3d..84b519598 100644
  
  } // timer
 diff --git a/src/modules/window/sdl/Window.cpp b/src/modules/window/sdl/Window.cpp
-index 50d09680b..15a1d45bb 100644
+index f3b09669c..832d5ad87 100644
 --- a/src/modules/window/sdl/Window.cpp
 +++ b/src/modules/window/sdl/Window.cpp
-@@ -398,6 +398,7 @@ bool Window::createWindowAndContext(int x, int y, int w, int h, Uint32 windowfla
+@@ -397,6 +397,7 @@ bool Window::createWindowAndContext(int x, int y, int w, int h, Uint32 windowfla
  			}
  		}
  	}
@@ -832,7 +1031,7 @@ index 50d09680b..15a1d45bb 100644
  #ifdef LOVE_GRAPHICS_METAL
  	else if (renderer == graphics::RENDERER_METAL)
  	{
-@@ -1617,8 +1618,9 @@ void Window::showFileDialog(const FileDialogData &data, FileDialogCallback callb
+@@ -1613,8 +1614,9 @@ void Window::showFileDialog(const FileDialogData &data, FileDialogCallback callb
  	}
  
  	SDL_SetBooleanProperty(state->props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, data.multiSelect);
@@ -845,7 +1044,7 @@ index 50d09680b..15a1d45bb 100644
  void Window::requestAttention(bool continuous)
 diff --git a/src/scripts/EmscriptenPersistence.js b/src/scripts/EmscriptenPersistence.js
 new file mode 100644
-index 000000000..501ab6417
+index 000000000..472724527
 --- /dev/null
 +++ b/src/scripts/EmscriptenPersistence.js
 @@ -0,0 +1,21 @@
@@ -861,12 +1060,12 @@ index 000000000..501ab6417
 +	    Module.removeRunDependency('IDBFS_sync');
 +	  }
 +	});
-+  
++
 +	window.addEventListener('beforeunload', function(event) {
 +		FS.syncfs(false, function (err) {
 +			if (err) {
 +				Module['printErr'](err);
 +			}
-+		});	
++		});
 +	});
 +}

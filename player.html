@@ -152,8 +152,15 @@
       overlay.style.display = 'none';
     }
 
-    window.onerror = function(msg, url, line) {
-      showError(msg + '\n' + (url ? url + ':' + line : ''));
+    window.onerror = function(msg, url, line, col, error) {
+      if (error && error.stack) {
+        console.error("Full Error Stack:\n", error.stack);
+      }
+      var details = msg + '\n' + (url ? url + ':' + line : '');
+      if (error && error.stack) {
+        details += '\n\nStack Trace:\n' + error.stack;
+      }
+      showError(details);
     };
 
     function setProgress(percent, text) {
@@ -322,7 +329,7 @@
           console.warn('Aviso: o arquivo não começa com a assinatura PK padrão de zip/love.');
         }
 
-        if (version === '12.0') {
+        if (version === '12.0' || version === '12-test') {
           await runLove12(gameBytes);
         } else {
           await runLove11(gameBytes);
@@ -399,14 +406,15 @@
         }]
       };
 
+      const engineDir = (version === '12-test') ? 'engines/12-test' : 'engines/12.0';
       const script = document.createElement('script');
-      script.src = 'engines/12.0/love.js';
+      script.src = `${engineDir}/love.js`;
       script.onload = function() {
         if (typeof Love === 'function') {
           Love(window.Module);
         }
       };
-      script.onerror = () => showError('Falha ao carregar engines/12.0/love.js');
+      script.onerror = () => showError(`Falha ao carregar ${engineDir}/love.js`);
       document.body.appendChild(script);
     }
 

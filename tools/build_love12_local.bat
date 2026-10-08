@@ -13,6 +13,7 @@ set "MEGASOURCE_DIR=%BUILD_DIR%\megasource"
 set "PATCH_MEGASOURCE=%ROOT_DIR%\tools\patches\megasource-web.patch"
 set "PATCH_LOVE=%ROOT_DIR%\tools\patches\love-web-12.patch"
 set "ENGINES_DIR=%ROOT_DIR%\engines\12.0"
+set "TEST_ENGINE_DIR=%ROOT_DIR%\engines\12-test"
 
 :: 2. Ativar EMSDK
 if not exist "%EMSDK_DIR%\emsdk_env.bat" (
@@ -27,38 +28,40 @@ if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
 cd /d "%BUILD_DIR%"
 
 if not exist "%MEGASOURCE_DIR%" (
-    echo [2/6] Clonando repositorio oficial love2d/megasource main
+    echo [2/7] Clonando repositorio oficial love2d/megasource main
     git clone https://github.com/love2d/megasource.git "%MEGASOURCE_DIR%"
 ) else (
-    echo [2/6] megasource ja existe. Atualizando
+    echo [2/7] megasource ja existe. Atualizando
     cd /d "%MEGASOURCE_DIR%"
     git reset --hard
+    git clean -fd
     git pull origin main
 )
 
 :: 4. Aplicar patch web no megasource oficial
 cd /d "%MEGASOURCE_DIR%"
-echo [3/6] Aplicando adaptacoes WebAssembly no megasource
-git apply --reject --whitespace=fix "%PATCH_MEGASOURCE%" 2>nul
+echo [3/7] Aplicando adaptacoes WebAssembly no megasource
+git apply --whitespace=fix "%PATCH_MEGASOURCE%"
 
 :: 5. Baixar ou atualizar o LÖVE upstream oficial em libs/love
 if not exist "%MEGASOURCE_DIR%\libs\love" (
-    echo [4/6] Clonando repositorio oficial love2d/love upstream main
+    echo [4/7] Clonando repositorio oficial love2d/love upstream main
     git clone https://github.com/love2d/love.git "%MEGASOURCE_DIR%\libs\love"
 )
 
 cd /d "%MEGASOURCE_DIR%\libs\love"
-echo [4/6] Atualizando love2d/love oficial para o commit mais recente
+echo [4/7] Atualizando love2d/love oficial para o commit mais recente
 git reset --hard
+git clean -fd
 git checkout main
 git pull origin main
 
 :: 6. Aplicar o patch WebAssembly no LÖVE
-echo [5/6] Aplicando patch WebAssembly no love2d/love
-git apply --reject --whitespace=fix "%PATCH_LOVE%" 2>nul
+echo [5/7] Aplicando patch WebAssembly no love2d/love
+git apply --whitespace=fix "%PATCH_LOVE%"
 
 :: 7. Compilar com CMake e Ninja
-echo [6/6] Compilando LÖVE 12 WebAssembly com emcmake + Ninja...
+echo [6/7] Compilando LÖVE 12 WebAssembly com emcmake + Ninja...
 if not exist "%BUILD_DIR%\cmake_out" mkdir "%BUILD_DIR%\cmake_out"
 cd /d "%BUILD_DIR%\cmake_out"
 
@@ -74,12 +77,26 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-:: 8. Copiar artefatos gerados
-if not exist "%ENGINES_DIR%" mkdir "%ENGINES_DIR%"
-echo Copiando love.js e love.wasm para %ENGINES_DIR%...
-copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%ENGINES_DIR%\love.js"
-copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%ENGINES_DIR%\love.wasm"
+:: 8. Pos-processamento do runtime JavaScript (getWasmTableEntry null-guard + keypress)
+echo [7/7] Pos-processando love.js para estabilidade de WebAssembly e teclado...
+call node "%ROOT_DIR%\tools\postprocess_love_js.js" "%BUILD_DIR%\cmake_out\love\love.js"
+
+:: 9. Copiar artefatos gerados
+echo Copiando artefatos compilados...
+copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%BUILD_DIR%\love.js"
+copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%BUILD_DIR%\love.wasm"
+
+if not exist "%TEST_ENGINE_DIR%" mkdir "%TEST_ENGINE_DIR%"
+copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%TEST_ENGINE_DIR%\love.js"
+copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%TEST_ENGINE_DIR%\love.wasm"
+
+:: Protecao: descomente as linhas abaixo apenas quando quiser promover para producao em engines/12.0
+::if not exist "%ENGINES_DIR%" mkdir "%ENGINES_DIR%"
+::copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%ENGINES_DIR%\love.js"
+::copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%ENGINES_DIR%\love.wasm"
 
 echo =====================================================================
-echo  Sucesso! Binarios 100%% compilados direto do upstream em engines/12.0
+echo  Sucesso! Binarios prontos em build_love12/ e engines/12-test/
+echo  Para testar sem alterar a producao:
+echo  http://localhost:8000/player.html?v=12-test^&g=games/ts2d.love
 echo =====================================================================
