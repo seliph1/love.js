@@ -28,6 +28,15 @@ SOFTWARE.
 -- normalize.lua is a series of hacks which ensure that
 -- love.js behaves more closely to the downloadable version
 love.js = {}
+
+-- expose the "bit" library as a global, just like LuaJIT does
+-- (the module itself is provided by /usr/local/share/lua/5.1/bit.lua)
+if bit == nil then
+  local ok, lib = pcall(require, "bit")
+  if ok then
+    bit = lib
+  end
+end
 local cache = {}
 function love.js.eval(cmd)
   -- todo: system module is required

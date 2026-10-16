@@ -291,20 +291,25 @@
     window.WebSocket = function(url, protocols) {
       let targetUrl = url;
       try {
-        const u = new URL(url);
-        const isBridge = u.port === '8088' || u.pathname.includes('/bridge');
-        // Se a chamada for para um IP ou localhost (servidores nativos de jogos TCP/UDP):
-        if (!isBridge && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))) {
-          const host = window.location.hostname || '127.0.0.1';
-          targetUrl = `ws://${host}:8088/?target=${u.host}&type=auto`;
+        const u = new URL(url, window.location.href);
+        const isBridge = u.pathname.startsWith('/bridge') || u.searchParams.has('target');
+        // Redireciona conexões de socket de rede para a bridge multiplexada unificada
+        if (!isBridge) {
+          const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.host; // Inclui hostname e porta se houver (ex: localhost:8000 ou nuvem.com)
+          targetUrl = `${wsProtocol}//${host}/bridge?target=${encodeURIComponent(u.host)}&type=auto`;
           console.log(`[Bridge Network] Redirecionando ${url} -> ${targetUrl}`);
         }
       } catch (e) {
         console.warn('Erro ao processar URL WebSocket:', e);
       }
-      return protocols ? new OriginalWebSocket(targetUrl, protocols) : new OriginalWebSocket(targetUrl);
+      return protocols !== undefined ? new OriginalWebSocket(targetUrl, protocols) : new OriginalWebSocket(targetUrl);
     };
     window.WebSocket.prototype = OriginalWebSocket.prototype;
+    window.WebSocket.CONNECTING = OriginalWebSocket.CONNECTING;
+    window.WebSocket.OPEN = OriginalWebSocket.OPEN;
+    window.WebSocket.CLOSING = OriginalWebSocket.CLOSING;
+    window.WebSocket.CLOSED = OriginalWebSocket.CLOSED;
 
     // Lê parâmetros da URL
     const params = new URLSearchParams(window.location.search);
@@ -361,6 +366,9 @@
     // EXECUÇÃO DO LÖVE 12.0
     // ==========================================
     async function runLove12(gameBytes) {
+      setProgress(60, 'Baixando componentes do LÖVE 12.0...');
+      const bitLuaBytes = await fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit');
+
       setProgress(70, 'Inicializando motor LÖVE 12.0...');
 
       window.Module = {
@@ -398,10 +406,24 @@
           }
         },
         preRun: [function() {
+          const FS = Module.FS;
           if (typeof Module.FS_createDataFile === 'function') {
             Module.FS_createDataFile('/', 'game.love', gameBytes, true, true, true);
-          } else if (Module.FS && typeof Module.FS.createDataFile === 'function') {
-            Module.FS.createDataFile('/', 'game.love', gameBytes, true, true, true);
+          } else if (FS && typeof FS.createDataFile === 'function') {
+            FS.createDataFile('/', 'game.love', gameBytes, true, true, true);
+          }
+          // Fallback em Lua puro para require("bit") (caminho padrão do package.path do Lua 5.1).
+          // Motores compilados com LuaBitOp nativo usam a versão em C (package.preload tem prioridade).
+          try {
+            if (FS && typeof FS.mkdirTree === 'function') {
+              FS.mkdirTree('/usr/local/share/lua/5.1');
+              FS.writeFile('/usr/local/share/lua/5.1/bit.lua', bitLuaBytes);
+            } else if (typeof Module.FS_createPath === 'function') {
+              Module.FS_createPath('/', 'usr/local/share/lua/5.1', true, true);
+              Module.FS_createDataFile('/usr/local/share/lua/5.1', 'bit.lua', bitLuaBytes, true, true, true);
+            }
+          } catch (e) {
+            console.warn('Não foi possível instalar bit.lua:', e);
           }
         }]
       };
@@ -424,10 +446,11 @@
     async function runLove11(gameBytes) {
       setProgress(50, 'Baixando componentes do LÖVE 11.5...');
       
-      const [wasmBytes, norm1Bytes, norm2Bytes] = await Promise.all([
+      const [wasmBytes, norm1Bytes, norm2Bytes, bitLuaBytes] = await Promise.all([
         fetchWithProgress('engines/11.5/love.wasm', 'WebAssembly (11.5)'),
         fetchWithProgress('engines/11.5/lua/normalize1.lua', 'Script Auxiliar 1'),
-        fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2')
+        fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2'),
+        fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit')
       ]);
 
       setProgress(85, 'Inicializando motor LÖVE 11.5...');
@@ -451,6 +474,8 @@
           Module.FS.createDataFile('/', pkgName, gameBytes, true, true, true);
           Module.FS.createDataFile('/usr/local/share/lua/5.1', 'normalize1.lua', norm1Bytes, true, true, true);
           Module.FS.createDataFile('/usr/local/share/lua/5.1', 'normalize2.lua', norm2Bytes, true, true, true);
+          // Biblioteca bit (API do LuaJIT) para require("bit"); normalize1.lua também a expõe como global
+          Module.FS.createDataFile('/usr/local/share/lua/5.1', 'bit.lua', bitLuaBytes, true, true, true);
         },
         postrun: function() {
           overlay.style.display = 'none';
