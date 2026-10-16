@@ -9,10 +9,10 @@
   },
   {
     "id": "ts2d_project",
-    "title": "TS2D (Pasta do Projeto)",
-    "filename": "games/ts2d_project",
+    "title": "TS2D",
+    "filename": "games/ts2d.love",
     "recommendedVersion": "12.0",
-    "description": "Projeto aberto diretamente da pasta games/ts2d_project/",
-    "size": "Pasta / Ao vivo"
+    "description": "TS2D Love Package",
+    "size": "13171 KB"
   }
 ]
