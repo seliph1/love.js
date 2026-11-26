@@ -55,7 +55,10 @@ jobs:
           emcmake cmake ../megasource \
             -G "Ninja" \
             -DLOVE_JIT=0 \
-            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-fwasm-exceptions -msimd128 -flto" \
+            -DCMAKE_CXX_FLAGS="-fwasm-exceptions -msimd128 -flto" \
+            -DCMAKE_EXE_LINKER_FLAGS="-O3 -fwasm-exceptions -msimd128 -flto"
 
       - name: Build LÖVE Web with Ninja
         run: |

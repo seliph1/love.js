@@ -2,7 +2,17 @@
   Header set Cross-Origin-Opener-Policy "same-origin"
   Header set Cross-Origin-Embedder-Policy "require-corp"
   Header set Content-Security-Policy "script-src 'self' 'unsafe-eval';"
+  <FilesMatch "\.(wasm|js)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
 </IfModule>
 <IfModule mod_mime.c>
   AddType application/wasm wasm
+  AddType application/x-love-game love
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/wasm application/javascript text/javascript application/x-love-game text/html text/css application/json text/plain
+</IfModule>
+<IfModule mod_brotli.c>
+  AddOutputFilterByType BROTLI_COMPRESS application/wasm application/javascript text/javascript application/x-love-game text/html text/css application/json text/plain
 </IfModule>

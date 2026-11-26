@@ -22,21 +22,5 @@
     "recommendedVersion": "12.0",
     "description": "",
     "size": ""
-  },
-  {
-    "id": "HRC",
-    "title": "Holographic Cascade Radiance",
-    "filename": "games/holographicRC.love",
-    "recommendedVersion": "12.0",
-    "description": "",
-    "size": ""
-  },
-  {
-    "id": "CS2D",
-    "title": "CS2D",
-    "filename": "games/cs2d.love",
-    "recommendedVersion": "12.0",
-    "description": "",
-    "size": ""
   }
 ]

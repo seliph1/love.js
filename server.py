@@ -17,6 +17,7 @@ import hashlib
 import base64
 import urllib.parse
 import io
+import gzip
 import zipfile
 import re
 
@@ -349,18 +350,49 @@ def detect_games():
 # ==============================================================================
 # 3. REQUISIÇÃO HTTP & MULTIPLEXADOR DE WEBSOCKET NA MESMA PORTA
 # ==============================================================================
+COMPRESSIBLE_EXTS = (".wasm", ".js", ".html", ".css", ".json", ".lua", ".svg", ".txt", ".love")
+_GZIP_CACHE = {}
+_GZIP_CACHE_LOCK = threading.Lock()
+_GZIP_MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MB
+
+
+def _get_gzipped_file(disk_path, st):
+    """Retorna versão gzip em cache (invalidada por mtime/tamanho)."""
+    key = (disk_path, st.st_mtime_ns, st.st_size)
+    with _GZIP_CACHE_LOCK:
+        cached = _GZIP_CACHE.get(disk_path)
+        if cached and cached[0] == key:
+            return cached[1]
+    with open(disk_path, "rb") as f:
+        compressed = gzip.compress(f.read(), compresslevel=6)
+    with _GZIP_CACHE_LOCK:
+        if len(_GZIP_CACHE) > 64:
+            _GZIP_CACHE.clear()
+        _GZIP_CACHE[disk_path] = (key, compressed)
+    return compressed
+
+
 class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT_DIR, **kwargs)
+
+    def _accepts_gzip(self):
+        return "gzip" in self.headers.get("Accept-Encoding", "").lower()
 
     def end_headers(self):
         # Cabeçalhos essenciais para WebAssembly, SharedArrayBuffer, CORS e isolamento de contexto
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Expose-Headers", "X-Uncompressed-Length, Content-Length")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        self.send_header("Cache-Control", "no-cache")
+        parsed_path = urllib.parse.urlparse(getattr(self, "path", "")).path
+        if parsed_path.startswith("/engines/") and parsed_path.endswith((".wasm", ".js")):
+            # Permite cache HTTP e cache de código compilado WebAssembly no navegador
+            self.send_header("Cache-Control", "public, max-age=604800")
+        else:
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -469,15 +501,24 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         ):
             try:
                 zbuf = io.BytesIO()
-                with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+                # ZIP_STORED evita descompressão extra dentro do Wasm; o transporte HTTP aplica gzip.
+                with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_STORED) as zf:
                     for root, _, files in os.walk(disk_path):
                         for file in files:
                             full_f = os.path.join(root, file)
                             arc_f = os.path.relpath(full_f, disk_path)
                             zf.write(full_f, arc_f)
                 data = zbuf.getvalue()
+                raw_len = len(data)
+                use_gzip = self._accepts_gzip()
+                if use_gzip:
+                    data = gzip.compress(data, compresslevel=5)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-love-game")
+                if use_gzip:
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.send_header("X-Uncompressed-Length", str(raw_len))
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Content-Disposition", f'inline; filename="{os.path.basename(rel_path)}.love"')
                 self.end_headers()
@@ -487,8 +528,31 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 print(f"[Error zipping open directory {disk_path}]: {e}")
 
         # -------------------------------------------------------------
-        # D. SERVIÇO PADRÃO DE ARQUIVOS ESTÁTICOS
+        # D. SERVIÇO PADRÃO DE ARQUIVOS ESTÁTICOS (COM GZIP EM CACHE)
         # -------------------------------------------------------------
+        if (
+            self._accepts_gzip()
+            and not self.headers.get("Range")
+            and os.path.isfile(disk_path)
+            and disk_path.lower().endswith(COMPRESSIBLE_EXTS)
+        ):
+            try:
+                st = os.stat(disk_path)
+                if 1024 <= st.st_size <= _GZIP_MAX_FILE_BYTES:
+                    compressed = _get_gzipped_file(disk_path, st)
+                    self.send_response(200)
+                    self.send_header("Content-Type", self.guess_type(disk_path))
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Vary", "Accept-Encoding")
+                    self.send_header("X-Uncompressed-Length", str(st.st_size))
+                    self.send_header("Content-Length", str(len(compressed)))
+                    self.send_header("Last-Modified", self.date_time_string(st.st_mtime))
+                    self.end_headers()
+                    self.wfile.write(compressed)
+                    return
+            except Exception as e:
+                print(f"[Error gzipping static file {disk_path}]: {e}")
+
         super().do_GET()
 
 

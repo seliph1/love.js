@@ -165,22 +165,25 @@ index 239b39938..cac8f138f 100644
  target_link_libraries(liblove ${LIBLOVE_DEPENDENCIES} ${LIBLOVE_LIBRARIES})
  
  if(LOVE_EXTRA_DEPENDECIES)
-@@ -2004,7 +2031,41 @@ if(ANDROID)
+@@ -2004,7 +2031,43 @@ if(ANDROID)
  	add_library(love SHARED) # On Android, the LOVE main entrypoint needs to be compiled as shared library
  	target_link_libraries(liblove android)
  else()
 -	add_executable(love WIN32)
 +	if(EMSCRIPTEN)
 +		add_definitions(
-+			"-fexceptions"
++			"-fwasm-exceptions"
++			"-msimd128"
 +			"-s USE_SDL=3"
 +		)
 +
 +		set(EMSCRIPTEN_ARGS
-+			"-fexceptions"
++			"-fwasm-exceptions"
++			"-O3"
++			"-flto"
++			"-msimd128"
 +			"--post-js ${CMAKE_CURRENT_SOURCE_DIR}/src/scripts/EmscriptenPersistence.js"
 +			"-s WASM=1"
-+			"-s FULL_ES2=1"
 +			"-s FULL_ES3=1"
 +			"-s MAX_WEBGL_VERSION=2"
 +			"-s USE_SDL=3"
@@ -192,8 +195,7 @@ index 239b39938..cac8f138f 100644
 +			"-s ALLOW_MEMORY_GROWTH=1" # for dynamic resizing of memory, should not have a performance impact as using WASM
 +			"-s ALLOW_TABLE_GROWTH=1"
 +			"-s STACK_SIZE=8388608"
-+			"-s INITIAL_MEMORY=67108864"
-+			"--profiling-funcs"
++			"-s INITIAL_MEMORY=134217728"
 +			"-s FORCE_FILESYSTEM=1" # to fix Module.addDependency not existing
 +			"-lidbfs.js" # to fix the ReferenceError: IDBFS is not defined
 +			"-lwebsocket.js" # websocket API

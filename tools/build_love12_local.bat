@@ -65,7 +65,7 @@ echo [6/7] Compilando LÖVE 12 WebAssembly com emcmake + Ninja...
 if not exist "%BUILD_DIR%\cmake_out" mkdir "%BUILD_DIR%\cmake_out"
 cd /d "%BUILD_DIR%\cmake_out"
 
-call emcmake cmake "%MEGASOURCE_DIR%" -G "Ninja" -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release
+call emcmake cmake "%MEGASOURCE_DIR%" -G "Ninja" -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=-fwasm-exceptions -msimd128 -flto" "-DCMAKE_CXX_FLAGS=-fwasm-exceptions -msimd128 -flto" "-DCMAKE_EXE_LINKER_FLAGS=-O3 -fwasm-exceptions -msimd128 -flto"
 if %errorlevel% neq 0 (
     echo [ERRO] Falha na configuracao do CMake!
     exit /b 1

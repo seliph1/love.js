@@ -2,27 +2,33 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>LÖVE Web Player</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&display=swap');
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 100%; height: 100%;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
       background: #000;
       overflow: hidden;
+      touch-action: none;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       color: #fff;
     }
     #game-container {
-      position: absolute;
+      position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
       background: #000;
       overflow: hidden;
+      touch-action: none;
     }
     canvas {
       display: none;
@@ -30,6 +36,7 @@
       max-height: 100%;
       outline: none;
       background: #000;
+      touch-action: none;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     }
@@ -168,12 +175,15 @@
       if (text) statusLabel.textContent = text;
     }
 
+    let _fittingCanvas = false;
     function fitCanvas() {
+      if (_fittingCanvas) return;
       const container = document.getElementById('game-container');
       if (!container || !canvas) return;
 
-      const cw = container.clientWidth;
-      const ch = container.clientHeight;
+      const rect = container.getBoundingClientRect();
+      const cw = Math.floor(rect.width || window.innerWidth);
+      const ch = Math.floor(rect.height || window.innerHeight);
       if (!cw || !ch) return;
 
       // Resolução interna do canvas configurada pelo LÖVE (conf.lua / window.setMode)
@@ -193,8 +203,14 @@
         targetW = Math.round(ch * aspect);
       }
 
-      canvas.style.width = targetW + 'px';
-      canvas.style.height = targetH + 'px';
+      const cssW = targetW + 'px';
+      const cssH = targetH + 'px';
+      if (canvas.style.width !== cssW || canvas.style.height !== cssH) {
+        _fittingCanvas = true;
+        canvas.style.width = cssW;
+        canvas.style.height = cssH;
+        _fittingCanvas = false;
+      }
     }
 
     function setFocus() {
@@ -211,21 +227,31 @@
       }
     });
 
-    // Redimensionamento responsivo sem quebrar proporção ou coordenadas
+    // Redimensionamento responsivo sem quebrar proporção ou coordenadas (inclui mobile / rotação)
     window.addEventListener('resize', fitCanvas);
+    window.addEventListener('orientationchange', () => {
+      fitCanvas();
+      setTimeout(fitCanvas, 150);
+      setTimeout(fitCanvas, 400);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', fitCanvas);
+    }
     if (window.ResizeObserver) {
       new ResizeObserver(() => fitCanvas()).observe(document.getElementById('game-container'));
     }
 
-    // Observa quando o LÖVE altera a resolução nativa do canvas
+    // Observa quando o LÖVE / SDL3 altera a resolução nativa ou o estilo inline do canvas
     const canvasObserver = new MutationObserver((mutations) => {
+      if (_fittingCanvas) return;
       for (const m of mutations) {
-        if (m.attributeName === 'width' || m.attributeName === 'height') {
+        if (m.attributeName === 'width' || m.attributeName === 'height' || m.attributeName === 'style') {
           fitCanvas();
+          break;
         }
       }
     });
-    canvasObserver.observe(canvas, { attributes: true });
+    canvasObserver.observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'style'] });
 
     for (const key of ['fullscreenchange', 'mozfullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange']) {
       if (key in document) {
@@ -250,13 +276,22 @@
       }, 150);
     }
 
-    async function fetchWithProgress(url, label) {
+    async function fetchWithProgress(url, label, showProgress = true) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Falha ao baixar ${url}: HTTP ${res.status}`);
-      const contentLength = res.headers.get('content-length');
+
+      if (!showProgress) {
+        return new Uint8Array(await res.arrayBuffer());
+      }
+
+      // Quando a resposta vem comprimida (gzip/br), res.body entrega bytes já descomprimidos,
+      // enquanto Content-Length informa o tamanho comprimido. Preferimos X-Uncompressed-Length.
+      const uncompressedHeader = res.headers.get('x-uncompressed-length');
+      const contentEncoding = res.headers.get('content-encoding');
+      const contentLength = uncompressedHeader || (!contentEncoding ? res.headers.get('content-length') : null);
       const total = contentLength ? parseInt(contentLength, 10) : 0;
-      
-      if (!total || !res.body) {
+
+      if (!res.body) {
         setProgress(50, `Baixando ${label}...`);
         const buffer = await res.arrayBuffer();
         setProgress(100, `Carregado: ${label}`);
@@ -271,10 +306,15 @@
         if (done) break;
         chunks.push(value);
         loaded += value.length;
-        const pct = Math.round((loaded / total) * 100);
-        setProgress(pct, `Baixando ${label} (${pct}%)...`);
+        if (total > 0) {
+          const pct = Math.min(100, Math.round((loaded / total) * 100));
+          setProgress(pct, `Baixando ${label} (${pct}%)...`);
+        } else {
+          const mb = (loaded / (1024 * 1024)).toFixed(1);
+          setProgress(50, `Baixando ${label} (${mb} MB)...`);
+        }
       }
-      
+
       const fullArray = new Uint8Array(loaded);
       let offset = 0;
       for (const chunk of chunks) {
@@ -316,8 +356,48 @@
     const version = (params.get('v') || '12.0').trim();
     const gamePath = params.get('g') || 'games/ts2d.love';
 
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error(`Falha ao carregar ${src}`));
+        document.body.appendChild(script);
+      });
+    }
+
+    function preloadWasm(url) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'fetch';
+      link.href = url;
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }
+
     async function loadGame() {
       try {
+        const isLove12 = (version === '12.0' || version === '12-test');
+        const engineDir = (version === '12-test') ? 'engines/12-test' : 'engines/12.0';
+
+        // Inicia download do motor e bibliotecas em paralelo com o arquivo .love
+        let engineAssetsPromise;
+        if (isLove12) {
+          preloadWasm(`${engineDir}/love.wasm`);
+          engineAssetsPromise = Promise.all([
+            fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit', false),
+            loadScript(`${engineDir}/love.js`)
+          ]);
+        } else {
+          engineAssetsPromise = Promise.all([
+            fetchWithProgress('engines/11.5/love.wasm', 'WebAssembly (11.5)', false),
+            fetchWithProgress('engines/11.5/lua/normalize1.lua', 'Script Auxiliar 1', false),
+            fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2', false),
+            fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit', false),
+            loadScript('engines/11.5/love.js')
+          ]);
+        }
+
         let gameBytes = null;
 
         // Verifica se é um arquivo enviado localmente (via IndexedDB de transferência)
@@ -334,10 +414,11 @@
           console.warn('Aviso: o arquivo não começa com a assinatura PK padrão de zip/love.');
         }
 
-        if (version === '12.0' || version === '12-test') {
-          await runLove12(gameBytes);
+        const engineAssets = await engineAssetsPromise;
+        if (isLove12) {
+          await runLove12(gameBytes, engineAssets[0]);
         } else {
-          await runLove11(gameBytes);
+          await runLove11(gameBytes, engineAssets);
         }
       } catch (err) {
         showError(err.stack || err.message || err);
@@ -365,10 +446,7 @@
     // ==========================================
     // EXECUÇÃO DO LÖVE 12.0
     // ==========================================
-    async function runLove12(gameBytes) {
-      setProgress(60, 'Baixando componentes do LÖVE 12.0...');
-      const bitLuaBytes = await fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit');
-
+    async function runLove12(gameBytes, bitLuaBytes) {
       setProgress(70, 'Inicializando motor LÖVE 12.0...');
 
       window.Module = {
@@ -428,30 +506,16 @@
         }]
       };
 
-      const engineDir = (version === '12-test') ? 'engines/12-test' : 'engines/12.0';
-      const script = document.createElement('script');
-      script.src = `${engineDir}/love.js`;
-      script.onload = function() {
-        if (typeof Love === 'function') {
-          Love(window.Module);
-        }
-      };
-      script.onerror = () => showError(`Falha ao carregar ${engineDir}/love.js`);
-      document.body.appendChild(script);
+      if (typeof Love === 'function') {
+        Love(window.Module);
+      }
     }
 
     // ==========================================
     // EXECUÇÃO DO LÖVE 11.5
     // ==========================================
-    async function runLove11(gameBytes) {
-      setProgress(50, 'Baixando componentes do LÖVE 11.5...');
-      
-      const [wasmBytes, norm1Bytes, norm2Bytes, bitLuaBytes] = await Promise.all([
-        fetchWithProgress('engines/11.5/love.wasm', 'WebAssembly (11.5)'),
-        fetchWithProgress('engines/11.5/lua/normalize1.lua', 'Script Auxiliar 1'),
-        fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2'),
-        fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit')
-      ]);
+    async function runLove11(gameBytes, engineAssets) {
+      const [wasmBytes, norm1Bytes, norm2Bytes, bitLuaBytes] = engineAssets;
 
       setProgress(85, 'Inicializando motor LÖVE 11.5...');
 
@@ -485,15 +549,9 @@
         }
       };
 
-      const script = document.createElement('script');
-      script.src = 'engines/11.5/love.js';
-      script.onload = function() {
-        if (typeof Love === 'function') {
-          Love(window.Module);
-        }
-      };
-      script.onerror = () => showError('Falha ao carregar engines/11.5/love.js');
-      document.body.appendChild(script);
+      if (typeof Love === 'function') {
+        Love(window.Module);
+      }
     }
 
     // Inicia o carregamento
