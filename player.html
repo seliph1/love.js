@@ -31,7 +31,8 @@
       touch-action: none;
     }
     canvas {
-      display: none;
+      display: block;
+      visibility: hidden;
       max-width: 100%;
       max-height: 100%;
       outline: none;
@@ -39,6 +40,11 @@
       touch-action: none;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
+    }
+    canvas.resizable {
+      width: 100%;
+      height: 100%;
+      image-rendering: auto;
     }
     #loading-overlay {
       position: absolute;
@@ -176,10 +182,31 @@
     }
 
     let _fittingCanvas = false;
+    let isResizableGame = false;
+
+    function showCanvas() {
+      overlay.style.display = 'none';
+      canvas.style.visibility = 'visible';
+      fitCanvas();
+      setFocus();
+    }
+
     function fitCanvas() {
       if (_fittingCanvas) return;
       const container = document.getElementById('game-container');
       if (!container || !canvas) return;
+
+      // Quando o jogo tem t.window.resizable = true, o canvas ocupa 100% da tela via CSS
+      // e o próprio SDL/LÖVE ajusta a resolução interna e dispara love.resize(w, h).
+      if (isResizableGame) {
+        if (canvas.style.width !== '100%' || canvas.style.height !== '100%') {
+          _fittingCanvas = true;
+          canvas.style.width = '100%';
+          canvas.style.height = '100%';
+          _fittingCanvas = false;
+        }
+        return;
+      }
 
       const rect = container.getBoundingClientRect();
       const cw = Math.floor(rect.width || window.innerWidth);
@@ -227,18 +254,26 @@
       }
     });
 
+    function notifyViewportResize() {
+      fitCanvas();
+      if (isResizableGame) {
+        // Garante que o SDL/Emscripten leia o novo tamanho CSS do canvas e dispare love.resize(w, h)
+        window.dispatchEvent(new Event('resize'));
+      }
+    }
+
     // Redimensionamento responsivo sem quebrar proporção ou coordenadas (inclui mobile / rotação)
     window.addEventListener('resize', fitCanvas);
     window.addEventListener('orientationchange', () => {
-      fitCanvas();
-      setTimeout(fitCanvas, 150);
-      setTimeout(fitCanvas, 400);
+      notifyViewportResize();
+      setTimeout(notifyViewportResize, 150);
+      setTimeout(notifyViewportResize, 400);
     });
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', fitCanvas);
+      window.visualViewport.addEventListener('resize', notifyViewportResize);
     }
     if (window.ResizeObserver) {
-      new ResizeObserver(() => fitCanvas()).observe(document.getElementById('game-container'));
+      new ResizeObserver(() => notifyViewportResize()).observe(document.getElementById('game-container'));
     }
 
     // Observa quando o LÖVE / SDL3 altera a resolução nativa ou o estilo inline do canvas
@@ -375,6 +410,76 @@
       document.head.appendChild(link);
     }
 
+    // Lê conf.lua diretamente do .love (ZIP) para detectar t.window.resizable = true antes do SDL iniciar
+    async function detectResizableFromLove(bytes) {
+      const override = params.get('resizable');
+      if (override === '1' || override === 'true') return true;
+      if (override === '0' || override === 'false') return false;
+      try {
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        // Procura End of Central Directory (PK\x05\x06)
+        const minEocd = Math.max(0, bytes.length - 65557);
+        let eocd = -1;
+        for (let i = bytes.length - 22; i >= minEocd; i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) {
+            eocd = i;
+            break;
+          }
+        }
+        if (eocd === -1) return false;
+
+        const cdSize = dv.getUint32(eocd + 12, true);
+        const cdOffset = dv.getUint32(eocd + 16, true);
+        let pos = cdOffset;
+        const end = Math.min(bytes.length, cdOffset + cdSize);
+        const dec = new TextDecoder('utf-8');
+        let best = null;
+
+        while (pos + 46 <= end && dv.getUint32(pos, true) === 0x02014b50) {
+          const method = dv.getUint16(pos + 10, true);
+          const compSize = dv.getUint32(pos + 20, true);
+          const nameLen = dv.getUint16(pos + 28, true);
+          const extraLen = dv.getUint16(pos + 30, true);
+          const commentLen = dv.getUint16(pos + 32, true);
+          const localOffset = dv.getUint32(pos + 42, true);
+          const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+
+          if (name === 'conf.lua' || name.endsWith('/conf.lua')) {
+            const depth = (name.match(/\//g) || []).length;
+            if (!best || depth < best.depth) {
+              best = { method, compSize, localOffset, depth };
+            }
+          }
+          pos += 46 + nameLen + extraLen + commentLen;
+        }
+        if (!best) return false;
+
+        const lh = best.localOffset;
+        if (lh + 30 > bytes.length || dv.getUint32(lh, true) !== 0x04034b50) return false;
+        const lhNameLen = dv.getUint16(lh + 26, true);
+        const lhExtraLen = dv.getUint16(lh + 28, true);
+        const dataStart = lh + 30 + lhNameLen + lhExtraLen;
+        const slice = bytes.subarray(dataStart, dataStart + best.compSize);
+
+        let confText = '';
+        if (best.method === 0) {
+          confText = dec.decode(slice);
+        } else if (best.method === 8 && typeof DecompressionStream === 'function') {
+          const stream = new Blob([slice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          confText = await new Response(stream).text();
+        } else {
+          return false;
+        }
+
+        // Remove comentários Lua (--[[ ... ]] e -- ...)
+        confText = confText.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\n]*/g, '');
+        return /\.resizable\s*=\s*true\b/.test(confText);
+      } catch (e) {
+        console.warn('Não foi possível inspecionar conf.lua:', e);
+        return false;
+      }
+    }
+
     async function loadGame() {
       try {
         const isLove12 = (version === '12.0' || version === '12-test');
@@ -412,6 +517,14 @@
         // Validação básica de ZIP (.love)
         if (gameBytes.length < 4 || gameBytes[0] !== 0x50 || gameBytes[1] !== 0x4B) {
           console.warn('Aviso: o arquivo não começa com a assinatura PK padrão de zip/love.');
+        }
+
+        // Configura o canvas ANTES do SDL inicializar para que external_size funcione corretamente
+        isResizableGame = await detectResizableFromLove(gameBytes);
+        canvas.classList.toggle('resizable', isResizableGame);
+        if (isResizableGame) {
+          canvas.style.width = '100%';
+          canvas.style.height = '100%';
         }
 
         const engineAssets = await engineAssetsPromise;
@@ -467,20 +580,20 @@
         },
         setStatus: function(text) {
           if (!text || text === 'Running...') {
-            overlay.style.display = 'none';
-            canvas.style.display = 'block';
-            fitCanvas();
-            setFocus();
+            showCanvas();
+            if (isResizableGame) {
+              setTimeout(notifyViewportResize, 50);
+            }
           } else {
             statusLabel.textContent = text;
           }
         },
         monitorRunDependencies: function(left) {
           if (left === 0) {
-            overlay.style.display = 'none';
-            canvas.style.display = 'block';
-            fitCanvas();
-            setFocus();
+            showCanvas();
+            if (isResizableGame) {
+              setTimeout(notifyViewportResize, 50);
+            }
           }
         },
         preRun: [function() {
@@ -542,10 +655,10 @@
           Module.FS.createDataFile('/usr/local/share/lua/5.1', 'bit.lua', bitLuaBytes, true, true, true);
         },
         postrun: function() {
-          overlay.style.display = 'none';
-          canvas.style.display = 'block';
-          fitCanvas();
-          setFocus();
+          showCanvas();
+          if (isResizableGame) {
+            setTimeout(notifyViewportResize, 50);
+          }
         }
       };
 

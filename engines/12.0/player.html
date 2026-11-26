@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>LÖVE Web Player</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&display=swap');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #000;
+      overflow: hidden;
+      touch-action: none;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #fff;
+    }
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      visibility: hidden;
+      max-width: 100%;
+      max-height: 100%;
+      outline: none;
+      background: #000;
+      touch-action: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    canvas.resizable {
+      width: 100%;
+      height: 100%;
+      image-rendering: auto;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #e0f4fc;
+      z-index: 10;
+      gap: 18px;
+    }
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid rgba(37, 170, 225, 0.22);
+      border-top-color: #ea316e;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status-text {
+      font-family: 'Quicksand', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: #1b4d68;
+      max-width: 80%;
+      text-align: center;
+    }
+    .progress-bar-container {
+      width: 280px;
+      height: 7px;
+      background: #c8e7f7;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #25aae1, #ea316e);
+      transition: width 0.15s ease;
+    }
+    #error-container {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: #14070b;
+      color: #ff4466;
+      padding: 24px;
+      z-index: 30;
+      overflow: auto;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+    #controls-bar {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      gap: 8px;
+      z-index: 5;
+      opacity: 0.3;
+      transition: opacity 0.2s;
+    }
+    #controls-bar:hover { opacity: 1; }
+    .btn-ctrl {
+      background: rgba(27, 77, 104, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: 'Quicksand', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(4px);
+      transition: all 0.2s;
+    }
+    .btn-ctrl:hover { 
+      background: #ea316e; 
+      border-color: #ea316e;
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    
+    <div id="loading-overlay">
+      <div class="spinner"></div>
+      <div class="status-text" id="status-label">Iniciando motor...</div>
+      <div class="progress-bar-container">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+    </div>
+
+    <div id="error-container"></div>
+
+    <div id="controls-bar">
+      <button class="btn-ctrl" onclick="toggleFullscreen()">Tela Cheia</button>
+      <button class="btn-ctrl" onclick="location.reload()">Reiniciar</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const overlay = document.getElementById('loading-overlay');
+    const statusLabel = document.getElementById('status-label');
+    const progressBar = document.getElementById('progress-bar');
+    const errorBox = document.getElementById('error-container');
+
+    function showError(msg) {
+      console.error(msg);
+      errorBox.textContent = 'Erro ao carregar o jogo:\n\n' + msg;
+      errorBox.style.display = 'block';
+      overlay.style.display = 'none';
+    }
+
+    window.onerror = function(msg, url, line, col, error) {
+      if (error && error.stack) {
+        console.error("Full Error Stack:\n", error.stack);
+      }
+      var details = msg + '\n' + (url ? url + ':' + line : '');
+      if (error && error.stack) {
+        details += '\n\nStack Trace:\n' + error.stack;
+      }
+      showError(details);
+    };
+
+    function setProgress(percent, text) {
+      progressBar.style.width = Math.min(100, Math.max(0, percent)) + '%';
+      if (text) statusLabel.textContent = text;
+    }
+
+    let _fittingCanvas = false;
+    let isResizableGame = false;
+
+    function showCanvas() {
+      overlay.style.display = 'none';
+      canvas.style.visibility = 'visible';
+      fitCanvas();
+      setFocus();
+    }
+
+    function fitCanvas() {
+      if (_fittingCanvas) return;
+      const container = document.getElementById('game-container');
+      if (!container || !canvas) return;
+
+      // Quando o jogo tem t.window.resizable = true, o canvas ocupa 100% da tela via CSS
+      // e o próprio SDL/LÖVE ajusta a resolução interna e dispara love.resize(w, h).
+      if (isResizableGame) {
+        if (canvas.style.width !== '100%' || canvas.style.height !== '100%') {
+          _fittingCanvas = true;
+          canvas.style.width = '100%';
+          canvas.style.height = '100%';
+          _fittingCanvas = false;
+        }
+        return;
+      }
+
+      const rect = container.getBoundingClientRect();
+      const cw = Math.floor(rect.width || window.innerWidth);
+      const ch = Math.floor(rect.height || window.innerHeight);
+      if (!cw || !ch) return;
+
+      // Resolução interna do canvas configurada pelo LÖVE (conf.lua / window.setMode)
+      let gw = canvas.width || 1280;
+      let gh = canvas.height || 728;
+      if (gw <= 0 || gh <= 0) {
+        gw = 1280;
+        gh = 728;
+      }
+
+      const aspect = gw / gh;
+      let targetW = cw;
+      let targetH = Math.round(cw / aspect);
+
+      if (targetH > ch) {
+        targetH = ch;
+        targetW = Math.round(ch * aspect);
+      }
+
+      const cssW = targetW + 'px';
+      const cssH = targetH + 'px';
+      if (canvas.style.width !== cssW || canvas.style.height !== cssH) {
+        _fittingCanvas = true;
+        canvas.style.width = cssW;
+        canvas.style.height = cssH;
+        _fittingCanvas = false;
+      }
+    }
+
+    function setFocus() {
+      window.focus();
+      if (canvas) canvas.focus();
+    }
+
+    // Foco imediato ao interagir com o jogo
+    canvas.addEventListener('touchstart', () => setFocus());
+    canvas.addEventListener('pointerdown', () => setFocus());
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target === canvas || e.target.id === 'game-container') {
+        setFocus();
+      }
+    });
+
+    function notifyViewportResize() {
+      fitCanvas();
+      if (isResizableGame) {
+        // Garante que o SDL/Emscripten leia o novo tamanho CSS do canvas e dispare love.resize(w, h)
+        window.dispatchEvent(new Event('resize'));
+      }
+    }
+
+    // Redimensionamento responsivo sem quebrar proporção ou coordenadas (inclui mobile / rotação)
+    window.addEventListener('resize', fitCanvas);
+    window.addEventListener('orientationchange', () => {
+      notifyViewportResize();
+      setTimeout(notifyViewportResize, 150);
+      setTimeout(notifyViewportResize, 400);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', notifyViewportResize);
+    }
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => notifyViewportResize()).observe(document.getElementById('game-container'));
+    }
+
+    // Observa quando o LÖVE / SDL3 altera a resolução nativa ou o estilo inline do canvas
+    const canvasObserver = new MutationObserver((mutations) => {
+      if (_fittingCanvas) return;
+      for (const m of mutations) {
+        if (m.attributeName === 'width' || m.attributeName === 'height' || m.attributeName === 'style') {
+          fitCanvas();
+          break;
+        }
+      }
+    });
+    canvasObserver.observe(canvas, { attributes: true, attributeFilter: ['width', 'height', 'style'] });
+
+    for (const key of ['fullscreenchange', 'mozfullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange']) {
+      if (key in document) {
+        document.addEventListener(key, () => {
+          setTimeout(() => {
+            fitCanvas();
+            setFocus();
+          }, 100);
+        });
+      }
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+      setTimeout(() => {
+        fitCanvas();
+        setFocus();
+      }, 150);
+    }
+
+    async function fetchWithProgress(url, label, showProgress = true) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Falha ao baixar ${url}: HTTP ${res.status}`);
+
+      if (!showProgress) {
+        return new Uint8Array(await res.arrayBuffer());
+      }
+
+      // Quando a resposta vem comprimida (gzip/br), res.body entrega bytes já descomprimidos,
+      // enquanto Content-Length informa o tamanho comprimido. Preferimos X-Uncompressed-Length.
+      const uncompressedHeader = res.headers.get('x-uncompressed-length');
+      const contentEncoding = res.headers.get('content-encoding');
+      const contentLength = uncompressedHeader || (!contentEncoding ? res.headers.get('content-length') : null);
+      const total = contentLength ? parseInt(contentLength, 10) : 0;
+
+      if (!res.body) {
+        setProgress(50, `Baixando ${label}...`);
+        const buffer = await res.arrayBuffer();
+        setProgress(100, `Carregado: ${label}`);
+        return new Uint8Array(buffer);
+      }
+
+      const reader = res.body.getReader();
+      let loaded = 0;
+      const chunks = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.length;
+        if (total > 0) {
+          const pct = Math.min(100, Math.round((loaded / total) * 100));
+          setProgress(pct, `Baixando ${label} (${pct}%)...`);
+        } else {
+          const mb = (loaded / (1024 * 1024)).toFixed(1);
+          setProgress(50, `Baixando ${label} (${mb} MB)...`);
+        }
+      }
+
+      const fullArray = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) {
+        fullArray.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return fullArray;
+    }
+
+    // ==========================================
+    // PONTE HÍBRIDA DE REDE (TCP & UDP)
+    // ==========================================
+    const OriginalWebSocket = window.WebSocket;
+    window.WebSocket = function(url, protocols) {
+      let targetUrl = url;
+      try {
+        const u = new URL(url, window.location.href);
+        const isBridge = u.pathname.startsWith('/bridge') || u.searchParams.has('target');
+        // Redireciona conexões de socket de rede para a bridge multiplexada unificada
+        if (!isBridge) {
+          const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.host; // Inclui hostname e porta se houver (ex: localhost:8000 ou nuvem.com)
+          targetUrl = `${wsProtocol}//${host}/bridge?target=${encodeURIComponent(u.host)}&type=auto`;
+          console.log(`[Bridge Network] Redirecionando ${url} -> ${targetUrl}`);
+        }
+      } catch (e) {
+        console.warn('Erro ao processar URL WebSocket:', e);
+      }
+      return protocols !== undefined ? new OriginalWebSocket(targetUrl, protocols) : new OriginalWebSocket(targetUrl);
+    };
+    window.WebSocket.prototype = OriginalWebSocket.prototype;
+    window.WebSocket.CONNECTING = OriginalWebSocket.CONNECTING;
+    window.WebSocket.OPEN = OriginalWebSocket.OPEN;
+    window.WebSocket.CLOSING = OriginalWebSocket.CLOSING;
+    window.WebSocket.CLOSED = OriginalWebSocket.CLOSED;
+
+    // Lê parâmetros da URL
+    const params = new URLSearchParams(window.location.search);
+    const version = (params.get('v') || '12.0').trim();
+    const gamePath = params.get('g') || 'games/ts2d.love';
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error(`Falha ao carregar ${src}`));
+        document.body.appendChild(script);
+      });
+    }
+
+    function preloadWasm(url) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'fetch';
+      link.href = url;
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }
+
+    // Lê conf.lua diretamente do .love (ZIP) para detectar t.window.resizable = true antes do SDL iniciar
+    async function detectResizableFromLove(bytes) {
+      const override = params.get('resizable');
+      if (override === '1' || override === 'true') return true;
+      if (override === '0' || override === 'false') return false;
+      try {
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        // Procura End of Central Directory (PK\x05\x06)
+        const minEocd = Math.max(0, bytes.length - 65557);
+        let eocd = -1;
+        for (let i = bytes.length - 22; i >= minEocd; i--) {
+          if (dv.getUint32(i, true) === 0x06054b50) {
+            eocd = i;
+            break;
+          }
+        }
+        if (eocd === -1) return false;
+
+        const cdSize = dv.getUint32(eocd + 12, true);
+        const cdOffset = dv.getUint32(eocd + 16, true);
+        let pos = cdOffset;
+        const end = Math.min(bytes.length, cdOffset + cdSize);
+        const dec = new TextDecoder('utf-8');
+        let best = null;
+
+        while (pos + 46 <= end && dv.getUint32(pos, true) === 0x02014b50) {
+          const method = dv.getUint16(pos + 10, true);
+          const compSize = dv.getUint32(pos + 20, true);
+          const nameLen = dv.getUint16(pos + 28, true);
+          const extraLen = dv.getUint16(pos + 30, true);
+          const commentLen = dv.getUint16(pos + 32, true);
+          const localOffset = dv.getUint32(pos + 42, true);
+          const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+
+          if (name === 'conf.lua' || name.endsWith('/conf.lua')) {
+            const depth = (name.match(/\//g) || []).length;
+            if (!best || depth < best.depth) {
+              best = { method, compSize, localOffset, depth };
+            }
+          }
+          pos += 46 + nameLen + extraLen + commentLen;
+        }
+        if (!best) return false;
+
+        const lh = best.localOffset;
+        if (lh + 30 > bytes.length || dv.getUint32(lh, true) !== 0x04034b50) return false;
+        const lhNameLen = dv.getUint16(lh + 26, true);
+        const lhExtraLen = dv.getUint16(lh + 28, true);
+        const dataStart = lh + 30 + lhNameLen + lhExtraLen;
+        const slice = bytes.subarray(dataStart, dataStart + best.compSize);
+
+        let confText = '';
+        if (best.method === 0) {
+          confText = dec.decode(slice);
+        } else if (best.method === 8 && typeof DecompressionStream === 'function') {
+          const stream = new Blob([slice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          confText = await new Response(stream).text();
+        } else {
+          return false;
+        }
+
+        // Remove comentários Lua (--[[ ... ]] e -- ...)
+        confText = confText.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--[^\n]*/g, '');
+        return /\.resizable\s*=\s*true\b/.test(confText);
+      } catch (e) {
+        console.warn('Não foi possível inspecionar conf.lua:', e);
+        return false;
+      }
+    }
+
+    async function loadGame() {
+      try {
+        const isLove12 = (version === '12.0' || version === '12-test');
+        const engineDir = (version === '12-test') ? 'engines/12-test' : 'engines/12.0';
+
+        // Inicia download do motor e bibliotecas em paralelo com o arquivo .love
+        let engineAssetsPromise;
+        if (isLove12) {
+          preloadWasm(`${engineDir}/love.wasm`);
+          engineAssetsPromise = Promise.all([
+            fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit', false),
+            loadScript(`${engineDir}/love.js`)
+          ]);
+        } else {
+          engineAssetsPromise = Promise.all([
+            fetchWithProgress('engines/11.5/love.wasm', 'WebAssembly (11.5)', false),
+            fetchWithProgress('engines/11.5/lua/normalize1.lua', 'Script Auxiliar 1', false),
+            fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2', false),
+            fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit', false),
+            loadScript('engines/11.5/love.js')
+          ]);
+        }
+
+        let gameBytes = null;
+
+        // Verifica se é um arquivo enviado localmente (via IndexedDB de transferência)
+        if (gamePath === 'local_upload') {
+          setProgress(20, 'Lendo arquivo local...');
+          gameBytes = await readLocalUploadedGame();
+          if (!gameBytes) throw new Error('Nenhum arquivo local foi recebido.');
+        } else {
+          gameBytes = await fetchWithProgress(gamePath, 'jogo');
+        }
+
+        // Validação básica de ZIP (.love)
+        if (gameBytes.length < 4 || gameBytes[0] !== 0x50 || gameBytes[1] !== 0x4B) {
+          console.warn('Aviso: o arquivo não começa com a assinatura PK padrão de zip/love.');
+        }
+
+        // Configura o canvas ANTES do SDL inicializar para que external_size funcione corretamente
+        isResizableGame = await detectResizableFromLove(gameBytes);
+        canvas.classList.toggle('resizable', isResizableGame);
+        if (isResizableGame) {
+          canvas.style.width = '100%';
+          canvas.style.height = '100%';
+        }
+
+        const engineAssets = await engineAssetsPromise;
+        if (isLove12) {
+          await runLove12(gameBytes, engineAssets[0]);
+        } else {
+          await runLove11(gameBytes, engineAssets);
+        }
+      } catch (err) {
+        showError(err.stack || err.message || err);
+      }
+    }
+
+    // Leitor do arquivo local armazenado temporariamente
+    function readLocalUploadedGame() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('LOVE_LAUNCHER_TMP', 1);
+        req.onupgradeneeded = (e) => {
+          e.target.result.createObjectStore('tmp');
+        };
+        req.onsuccess = (e) => {
+          const db = e.target.result;
+          const tx = db.transaction('tmp', 'readonly');
+          const getReq = tx.objectStore('tmp').get('staged_game');
+          getReq.onsuccess = () => resolve(getReq.result);
+          getReq.onerror = reject;
+        };
+        req.onerror = reject;
+      });
+    }
+
+    // ==========================================
+    // EXECUÇÃO DO LÖVE 12.0
+    // ==========================================
+    async function runLove12(gameBytes, bitLuaBytes) {
+      setProgress(70, 'Inicializando motor LÖVE 12.0...');
+
+      window.Module = {
+        arguments: ['/game.love'],
+        canvas: canvas,
+        setFocus: setFocus,
+        onRuntimeInitialized: function() {
+          window.addEventListener('focus', function() {
+            if (typeof Module['_love_setFocus'] === 'function') {
+              Module._love_setFocus(true);
+            }
+          });
+          window.addEventListener('blur', function() {
+            if (typeof Module['_love_setFocus'] === 'function') {
+              Module._love_setFocus(false);
+            }
+          });
+        },
+        setStatus: function(text) {
+          if (!text || text === 'Running...') {
+            showCanvas();
+            if (isResizableGame) {
+              setTimeout(notifyViewportResize, 50);
+            }
+          } else {
+            statusLabel.textContent = text;
+          }
+        },
+        monitorRunDependencies: function(left) {
+          if (left === 0) {
+            showCanvas();
+            if (isResizableGame) {
+              setTimeout(notifyViewportResize, 50);
+            }
+          }
+        },
+        preRun: [function() {
+          const FS = Module.FS;
+          if (typeof Module.FS_createDataFile === 'function') {
+            Module.FS_createDataFile('/', 'game.love', gameBytes, true, true, true);
+          } else if (FS && typeof FS.createDataFile === 'function') {
+            FS.createDataFile('/', 'game.love', gameBytes, true, true, true);
+          }
+          // Fallback em Lua puro para require("bit") (caminho padrão do package.path do Lua 5.1).
+          // Motores compilados com LuaBitOp nativo usam a versão em C (package.preload tem prioridade).
+          try {
+            if (FS && typeof FS.mkdirTree === 'function') {
+              FS.mkdirTree('/usr/local/share/lua/5.1');
+              FS.writeFile('/usr/local/share/lua/5.1/bit.lua', bitLuaBytes);
+            } else if (typeof Module.FS_createPath === 'function') {
+              Module.FS_createPath('/', 'usr/local/share/lua/5.1', true, true);
+              Module.FS_createDataFile('/usr/local/share/lua/5.1', 'bit.lua', bitLuaBytes, true, true, true);
+            }
+          } catch (e) {
+            console.warn('Não foi possível instalar bit.lua:', e);
+          }
+        }]
+      };
+
+      if (typeof Love === 'function') {
+        Love(window.Module);
+      }
+    }
+
+    // ==========================================
+    // EXECUÇÃO DO LÖVE 11.5
+    // ==========================================
+    async function runLove11(gameBytes, engineAssets) {
+      const [wasmBytes, norm1Bytes, norm2Bytes, bitLuaBytes] = engineAssets;
+
+      setProgress(85, 'Inicializando motor LÖVE 11.5...');
+
+      const pkgName = 'game.love';
+      const memory = (navigator.deviceMemory || 1) * 1e9;
+      const initialMemory = Math.min(4 * gameBytes.length + 3e7, memory);
+
+      window.Module = {
+        canvas: canvas,
+        args: [pkgName],
+        INITIAL_MEMORY: initialMemory,
+        cache: {
+          [pkgName]: gameBytes,
+          '11.5/love.wasm': wasmBytes,
+          'lua/normalize1.lua': norm1Bytes,
+          'lua/normalize2.lua': norm2Bytes
+        },
+        prerun: function() {
+          Module.FS.mkdirTree('/usr/local/share/lua/5.1');
+          Module.FS.createDataFile('/', pkgName, gameBytes, true, true, true);
+          Module.FS.createDataFile('/usr/local/share/lua/5.1', 'normalize1.lua', norm1Bytes, true, true, true);
+          Module.FS.createDataFile('/usr/local/share/lua/5.1', 'normalize2.lua', norm2Bytes, true, true, true);
+          // Biblioteca bit (API do LuaJIT) para require("bit"); normalize1.lua também a expõe como global
+          Module.FS.createDataFile('/usr/local/share/lua/5.1', 'bit.lua', bitLuaBytes, true, true, true);
+        },
+        postrun: function() {
+          showCanvas();
+          if (isResizableGame) {
+            setTimeout(notifyViewportResize, 50);
+          }
+        }
+      };
+
+      if (typeof Love === 'function') {
+        Love(window.Module);
+      }
+    }
+
+    // Inicia o carregamento
+    loadGame();
+  </script>
+</body>
+</html>
