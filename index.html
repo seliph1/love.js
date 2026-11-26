@@ -522,9 +522,14 @@
     async function loadGames() {
       let games = defaultGames;
       try {
-        const res = await fetch('games/games.json');
+        // Auto-detecção via server.py; fallback para games.json em hospedagem estática
+        let res = await fetch('api/games').catch(() => null);
+        if (!res || !res.ok || !(res.headers.get('content-type') || '').includes('json')) {
+          res = await fetch('games/games.json');
+        }
         if (res.ok) {
-          games = await res.json();
+          const list = await res.json();
+          if (Array.isArray(list) && list.length) games = list;
         }
       } catch (e) {
         console.warn('Usando lista padrão de jogos.');

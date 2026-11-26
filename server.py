@@ -18,6 +18,7 @@ import base64
 import urllib.parse
 import io
 import zipfile
+import re
 
 # ==============================================================================
 # CONFIGURAÇÃO DE AMBIENTE (NUVEM & LOCAL)
@@ -264,6 +265,88 @@ def handle_bridge_session(ws_sock, client_addr, path):
 
 
 # ==============================================================================
+# 2b. AUTO-DETECÇÃO DE JOGOS
+# ==============================================================================
+GAMES_DIR = os.path.join(ROOT_DIR, "games")
+_VERSION_RE = re.compile(r"""\.version\s*=\s*["'](\d+)\.(\d+)""")
+
+
+def _format_size(n):
+    return f"{n / (1024 * 1024):.1f} MB" if n >= 1024 * 1024 else f"{max(1, n // 1024)} KB"
+
+
+def _version_from_conf(text):
+    """Extrai t.version do conf.lua e mapeia para uma engine disponível."""
+    m = _VERSION_RE.search(text or "")
+    if not m:
+        return "12.0"
+    return "11.5" if int(m.group(1)) <= 11 else "12.0"
+
+
+def _read_conf_from_love(path):
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = [n for n in zf.namelist() if n.endswith("conf.lua")]
+            if names:
+                names.sort(key=lambda n: n.count("/"))  # prefere a raiz
+                return zf.read(names[0]).decode("utf-8", "ignore")
+    except Exception:
+        pass
+    return ""
+
+
+def _folder_size(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+def detect_games():
+    """Lista .love e pastas de projeto (com main.lua) em games/, mesclando metadados do games.json."""
+    meta = []
+    try:
+        with open(os.path.join(GAMES_DIR, "games.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    except Exception:
+        pass
+    by_file = {m.get("filename", "").replace("\\", "/").rstrip("/"): m for m in meta if isinstance(m, dict)}
+
+    detected = []
+    if os.path.isdir(GAMES_DIR):
+        for name in sorted(os.listdir(GAMES_DIR), key=str.lower):
+            full = os.path.join(GAMES_DIR, name)
+            if os.path.isfile(full) and name.lower().endswith(".love"):
+                conf, size = _read_conf_from_love(full), os.path.getsize(full)
+                title = os.path.splitext(name)[0]
+            elif os.path.isdir(full) and os.path.exists(os.path.join(full, "main.lua")):
+                conf_path = os.path.join(full, "conf.lua")
+                conf = open(conf_path, encoding="utf-8", errors="ignore").read() if os.path.exists(conf_path) else ""
+                size, title = _folder_size(full), name
+            else:
+                continue
+            rel = f"games/{name}"
+            entry = {
+                "id": name,
+                "title": title,
+                "filename": rel,
+                "recommendedVersion": _version_from_conf(conf),
+                "description": "",
+                "size": _format_size(size),
+            }
+            # Metadados manuais do games.json têm prioridade (campos não vazios)
+            entry.update({k: v for k, v in by_file.pop(rel, {}).items() if v not in ("", None)})
+            detected.append(entry)
+
+    # Entradas do games.json cujo arquivo não foi encontrado são ignoradas
+    return detected
+
+
+# ==============================================================================
 # 3. REQUISIÇÃO HTTP & MULTIPLEXADOR DE WEBSOCKET NA MESMA PORTA
 # ==============================================================================
 class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
@@ -358,6 +441,18 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
             }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        # -------------------------------------------------------------
+        # B2. AUTO-DETECÇÃO DE JOGOS NA PASTA games/
+        # -------------------------------------------------------------
+        if parsed.path == "/api/games":
+            payload = json.dumps(detect_games(), ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
