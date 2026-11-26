@@ -1,7 +1,20 @@
+# Local games (only games.json and nogame.love are tracked)
 games/**
 !games/games.json
 !games/nogame.love
-/docs/
+
+# Build outputs & local test engines
 build_love12/
-!tools/*.bat
+engines/12-test/
+
+# Local Windows batch scripts (except build scripts in tools/)
 *.bat
+!tools/*.bat
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# OS metadata
+.DS_Store
+Thumbs.db

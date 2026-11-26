@@ -1,91 +1,97 @@
 # love.js
-love.js allows you to run LÖVE 11.5 apps and games on the web.
-The 2dengine version of love.js can run .love files directly, without building or node.js.
-love.js is based on the previous work by Davidobot and Tanner Rogalsky using Emscripten.
 
-The source code is available on [GitHub](https://github.com/2dengine/love.js) and the documentation is hosted on [2dengine.com](https://2dengine.com/doc/lovejs.html)
+Run [LÖVE](https://love2d.org) 11.5 and 12.0 apps and games directly in the browser via WebAssembly, without a build step or Node.js runtime.
 
-Please visit https://2dengine.com and support our work, so we can continue developing this project.
+Based on [2dengine/love.js](https://github.com/2dengine/love.js), [Davidobot/love.js](https://github.com/Davidobot/love.js), and [TannerRogalsky/love.js](https://github.com/TannerRogalsky/love.js/).
 
-## Installation
-The love.js player needs to be installed on a web server (it will not work if you open the "index.html" page locally in your browser).
-Copy all of the love.js files on you server, preferably in a separate directory.
-You need to set the correct HTTP headers on your server for the path where love.js is installed:
+## Quick Start
+
+Start the local HTTP server and WebSocket-to-POSIX (TCP/UDP) bridge:
+
+- **Windows**: run `start.bat` (or `python server.py`)
+- **macOS / Linux**: run `python3 server.py`
+
+Then open:
+- **Web Hub**: `http://localhost:8000/index.html`
+- **Direct Player**: `http://localhost:8000/player.html?v=12.0&g=games/nogame.love`
+
+`server.py` has zero external dependencies (Python standard library only) and automatically sets the required `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers.
+
+## Workspace Layout
+
+```text
+love.js/
+├── index.html                 # Web Hub (game launcher UI)
+├── player.html                # LÖVE WASM player (supports 11.5 and 12.0)
+├── server.py                  # Local/cloud HTTP server + TCP/UDP WebSocket bridge
+├── start.bat                  # Windows launcher (local, gitignored)
+├── .htaccess                  # Apache COOP/COEP/CSP and compression headers
+├── engines/
+│   ├── 11.5/                  # LÖVE 11.5 WASM + Lua helper scripts
+│   ├── 12.0/                  # LÖVE 12.0 WASM (production)
+│   ├── 12-test/               # Local LÖVE 12.0 test build (gitignored)
+│   └── lua/                   # Shared Lua shims (bit.lua)
+├── games/
+│   ├── games.json             # Optional game catalog metadata
+│   ├── nogame.love            # Default tracked demo
+│   └── ...                    # Local .love packages or project folders (gitignored)
+├── tools/
+│   ├── build_love12_local.bat # Local Emscripten build script for LÖVE 12
+│   ├── postprocess_love_js.js # Emscripten JS post-processor
+│   └── patches/               # Upstream megasource & love2d WebAssembly patches
+├── docs/
+│   └── compile_instructions.md
+└── .github/workflows/
+    └── build-love12.yml       # GitHub Actions CI build for LÖVE 12 WASM
 ```
+
+## Adding Games
+
+Drop any `.love` file or unzipped LÖVE project folder (containing `main.lua`) into `games/`.
+
+- When running via `server.py`, games in `games/` are auto-detected at `/api/games`.
+- You can optionally add display metadata (title, recommended engine version, description) in `games/games.json`.
+
+## Player Query Parameters
+
+`player.html` accepts the following URL parameters:
+- `g` — Path to the `.love` file or project folder (defaults to `games/nogame.love`)
+- `v` — Engine version (`11.5`, `12.0`, or `12-test`)
+
+## Building LÖVE 12 WASM
+
+- **Local (Windows)**: Run `tools/build_love12_local.bat` (set `EMSDK_DIR` if your Emscripten SDK is not at `C:\Users\Gabriel\Documents\GitHub\emsdk`). Outputs are copied to `build_love12/` and `engines/12-test/`.
+- **CI**: Trigger the `.github/workflows/build-love12.yml` workflow in GitHub Actions.
+- See `docs/compile_instructions.md` for additional details.
+
+## Static Web Server Deployment
+
+If hosting statically without `server.py`, your web server must send these HTTP headers so `SharedArrayBuffer` / WASM works:
+
+```apache
 Header set Cross-Origin-Opener-Policy "same-origin"
 Header set Cross-Origin-Embedder-Policy "require-corp"
-```
-Please note that WASM requires the "unsafe-eval" header which may create security vulnerabilities:
-```
 Header set Content-Security-Policy "script-src 'self' 'unsafe-eval';"
 ```
-Please review your server configuration and do not set these headers unless you know what you are doing.
-The included .htaccess file attempts to set these headers automatically on Apache servers.
-If it doesn't work in your case, you may want to consider enabling the "AllowOverride" directive and "mod_headers".
-If you are running any other kind of web server (NGINX, OpenResty, Windows Server, etc) you will need to configure the correct headers on your own.
 
-## Usage
-The player.js script creates an HTML canvas element and renders LÖVE inside that canvas.
-You have to use "iframes" if you want to embed multiple instances of love.js on the same page.
-The easiest way is to embed the player as follows:
-```HTML
-<script src='player.js?g=mygame.love'></script>
-```
-Use the `?g=` parameter to specify which game to run.
-
-Additionally, you can pass an array of arguments to your LÖVE app using the `&arg=` parameter.
-Please note the proper use of single and double quotes:
-```HTML
-<script src='player.js?g=mygame.love&arg=["--first","--second"]'></script>
-```
-
-love.js currently supports LÖVE 11.5:
-```HTML
-<script src='player.js?g=mygame.love&v=11.5'></script>
-```
-
-For development purposes, you can disable the package-caching feature using the `&n` parameter:
-```HTML
-<script src='player.js?g=mygame.love&n=1'></script>
-```
-
-Alternatively, you can flush the package cache and reload the page from Lua using:
-```Lua
-love.event.push("quit", "reload")
-```
+The included `.htaccess` configures these headers automatically on Apache (requires `AllowOverride` and `mod_headers`).
 
 ## Limitations
-love.js is still a work-in-progress and has several known bugs.
-The games run slower compared to other platforms since love.js does not take advantage of LuaJIT.
-Certain games may fail to run or may crash on systems with limited memory.
-Rendering works quite well across browsers although love.js may fail to run when hardware acceleration is unavailable.
-WebGL shaders work differently compared to their desktop counterparts.
-Modern web browsers enforce many limitations so you may encounter issues when:
-* Playing audio (prior to a user gesture)
-* Requesting fullscreen mode (prior to a user gesture)
-* Accessing the clipboard contents
-* Using LuaSocket
+
+- Games run slower than desktop LÖVE because WebAssembly does not use LuaJIT.
+- WebGL shaders have stricter rules than desktop OpenGL.
+- Browser restrictions apply to audio and fullscreen prior to a user gesture, clipboard access, and raw sockets (use `server.py`'s WebSocket bridge for TCP/UDP).
 
 ## Privacy
-love.js uses indexedDB to cache game packages and store data on the user's device.
-love.js itself is fully GDPR compliant because:
-* Any cached data is stored locally and remains exclusively on the user's machine
-* None of the scripts featured herein collect or process personal information
-If your love.js game collects or processes personal information, you need to include an appropriate notice yourself.
+
+`love.js` uses IndexedDB locally in the user's browser to cache game packages and save data. No personal information is collected or transmitted by `love.js`.
 
 ## Credits
-[Love2D](https://love2d.org) by LÖVE Development Team (zLib License)
 
-[Front-end and improvements](https://2dengine.com/doc) by 2dengine LLC (MIT License)
-
-[Emscripten port](https://github.com/Davidobot/love.js) by David Khachaturov (MIT License)
-
-[Original port](https://github.com/TannerRogalsky/love.js/) by Tanner Rogalsky (MIT License)
-
-[CSS spinner](https://projects.lukehaas.me/css-loaders/) by Luke Haas (MIT License)
-
-[print](https://github.com/MrcSnm/Love.js-Api-Player) technique by Marcelo Silva Nascimento Mancini (MIT License)
-
-[io.read](https://github.com/HamdyElzanqali/love-with-js) technique by Hamdy Elzanqali
-
-Please support [2dengine](https://2dengine.com) so we can release more free software in the future.
+- [LÖVE](https://love2d.org) by LÖVE Development Team (zLib License)
+- [Front-end and improvements](https://2dengine.com/doc) by 2dengine LLC (MIT License)
+- [Emscripten port](https://github.com/Davidobot/love.js) by David Khachaturov (MIT License)
+- [Original port](https://github.com/TannerRogalsky/love.js/) by Tanner Rogalsky (MIT License)
+- [CSS spinner](https://projects.lukehaas.me/css-loaders/) by Luke Haas (MIT License)
+- [print](https://github.com/MrcSnm/Love.js-Api-Player) technique by Marcelo Silva Nascimento Mancini (MIT License)
+- [io.read](https://github.com/HamdyElzanqali/love-with-js) technique by Hamdy Elzanqali
