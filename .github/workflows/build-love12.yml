@@ -75,6 +75,9 @@ jobs:
           cp build/love/love.js dist/
           cp build/love/love.wasm dist/
 
+      - name: Record build provenance
+        run: node tools/write_build_info.js dist
+
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:

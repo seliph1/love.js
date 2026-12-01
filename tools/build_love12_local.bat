@@ -12,7 +12,6 @@ set "BUILD_DIR=%ROOT_DIR%\build_love12"
 set "MEGASOURCE_DIR=%BUILD_DIR%\megasource"
 set "PATCH_MEGASOURCE=%ROOT_DIR%\tools\patches\megasource-web.patch"
 set "PATCH_LOVE=%ROOT_DIR%\tools\patches\love-web-12.patch"
-set "ENGINES_DIR=%ROOT_DIR%\engines\12.0"
 set "TEST_ENGINE_DIR=%ROOT_DIR%\engines\12-test"
 
 :: 2. Ativar EMSDK
@@ -81,8 +80,8 @@ if %errorlevel% neq 0 (
 echo [7/7] Pos-processando love.js para estabilidade de WebAssembly e teclado...
 call node "%ROOT_DIR%\tools\postprocess_love_js.js" "%BUILD_DIR%\cmake_out\love\love.js"
 
-:: 9. Copiar artefatos gerados
-echo Copiando artefatos compilados...
+:: 9. Copiar artefatos gerados (sempre para o canal de desenvolvimento)
+echo Copiando artefatos compilados para engines/12-test...
 copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%BUILD_DIR%\love.js"
 copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%BUILD_DIR%\love.wasm"
 
@@ -90,13 +89,18 @@ if not exist "%TEST_ENGINE_DIR%" mkdir "%TEST_ENGINE_DIR%"
 copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%TEST_ENGINE_DIR%\love.js"
 copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%TEST_ENGINE_DIR%\love.wasm"
 
-:: Protecao: descomente as linhas abaixo apenas quando quiser promover para producao em engines/12.0
-::if not exist "%ENGINES_DIR%" mkdir "%ENGINES_DIR%"
-::copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%ENGINES_DIR%\love.js"
-::copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%ENGINES_DIR%\love.wasm"
+echo Registrando proveniencia da build...
+node "%ROOT_DIR%\tools\write_build_info.js" "%TEST_ENGINE_DIR%"
+
+:: 10. Producao (engines/12.0) nunca e alterada automaticamente.
+::     Depois de validar, promova explicitamente:
+::       python "%ROOT_DIR%\tools\promote_engine.py"
 
 echo =====================================================================
 echo  Sucesso! Binarios prontos em build_love12/ e engines/12-test/
 echo  Para testar sem alterar a producao:
 echo  http://localhost:8000/player.html?v=12-test^&g=games/ts2d.love
+echo.
+echo  Para promover a build validada para producao (engines/12.0):
+echo    python tools\promote_engine.py
 echo =====================================================================

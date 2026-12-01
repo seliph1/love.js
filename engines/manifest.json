@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "default": "12.0",
+  "engines": [
+    {
+      "id": "11.5",
+      "label": "LÖVE 11.5",
+      "dir": "engines/11.5",
+      "runtime": "love11",
+      "status": "production",
+      "sha256": {
+        "love.js": "a69d3893d77752a38c2c7af32587353f3346df4626e9ad6287af8f59a5921018",
+        "love.wasm": "304f195f36d163f3bb2127e7c232fd1fd0791ee2ab61ba003d47096003b53bf1"
+      }
+    },
+    {
+      "id": "12.0",
+      "label": "LÖVE 12.0",
+      "dir": "engines/12.0",
+      "runtime": "love12",
+      "status": "production",
+      "sha256": {
+        "love.js": "0f1147e9b8cc58838c454d8643cb071a224afa2f353ff3a7d54ffac5295d3cea",
+        "love.wasm": "81e73ccf266597eeee48f32af1cddafce232ebc93ecf7ef688b42100e00d5f76"
+      }
+    },
+    {
+      "id": "12-test",
+      "label": "LÖVE 12.0 (build local)",
+      "dir": "engines/12-test",
+      "runtime": "love12",
+      "status": "dev",
+      "localOnly": true
+    }
+  ]
+}

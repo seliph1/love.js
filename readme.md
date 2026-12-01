@@ -27,9 +27,10 @@ love.js/
 ├── start.bat                  # Windows launcher (local, gitignored)
 ├── .htaccess                  # Apache COOP/COEP/CSP and compression headers
 ├── engines/
+│   ├── manifest.json          # Engine catalog (id, dir, runtime, status, hashes)
 │   ├── 11.5/                  # LÖVE 11.5 WASM + Lua helper scripts
 │   ├── 12.0/                  # LÖVE 12.0 WASM (production)
-│   ├── 12-test/               # Local LÖVE 12.0 test build (gitignored)
+│   ├── 12-test/               # Local LÖVE 12.0 dev build (gitignored)
 │   └── lua/                   # Shared Lua shims (bit.lua)
 ├── games/
 │   ├── games.json             # Optional game catalog metadata
@@ -38,6 +39,8 @@ love.js/
 ├── tools/
 │   ├── build_love12_local.bat # Local Emscripten build script for LÖVE 12
 │   ├── postprocess_love_js.js # Emscripten JS post-processor
+│   ├── write_build_info.js    # Records commit/date/SHA-256 of a build
+│   ├── promote_engine.py      # Dev -> production promotion (with backup)
 │   └── patches/               # Upstream megasource & love2d WebAssembly patches
 ├── docs/
 │   └── compile_instructions.md
@@ -56,11 +59,14 @@ Drop any `.love` file or unzipped LÖVE project folder (containing `main.lua`) i
 
 `player.html` accepts the following URL parameters:
 - `g` — Path to the `.love` file or project folder (defaults to `games/nogame.love`)
-- `v` — Engine version (`11.5`, `12.0`, or `12-test`)
+- `v` — Engine id from `engines/manifest.json` (`11.5`, `12.0`). `12-test` is a
+  local-only development channel that exists only after running the build
+  script; unknown ids fail with a clear error instead of silently falling back.
 
 ## Building LÖVE 12 WASM
 
 - **Local (Windows)**: Run `tools/build_love12_local.bat` (set `EMSDK_DIR` if your Emscripten SDK is not at `C:\Users\Gabriel\Documents\GitHub\emsdk`). Outputs are copied to `build_love12/` and `engines/12-test/`.
+- **Promote to production**: after validating `?v=12-test`, run `python tools/promote_engine.py`. It refuses to promote a build that is byte-identical to what is already in production, backs up the previous binaries to `build_love12/previous/<timestamp>/`, and records commit/date/SHA-256 in `engines/manifest.json`. The build script never writes to `engines/12.0/`.
 - **CI**: Trigger the `.github/workflows/build-love12.yml` workflow in GitHub Actions.
 - See `docs/compile_instructions.md` for additional details.
 

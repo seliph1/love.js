@@ -388,8 +388,42 @@
 
     // Lê parâmetros da URL
     const params = new URLSearchParams(window.location.search);
-    const version = (params.get('v') || '12.0').trim();
+    const requestedVersion = (params.get('v') || '').trim();
     const gamePath = params.get('g') || 'games/nogame.love';
+
+    // Catálogo de motores. A fonte de verdade é engines/manifest.json; o objeto
+    // abaixo só é usado se o manifesto não puder ser carregado (ex.: hospedagem
+    // estática parcial). `runtime` escolhe o caminho de inicialização.
+    const FALLBACK_MANIFEST = {
+      default: '12.0',
+      engines: [
+        { id: '11.5', label: 'LÖVE 11.5', dir: 'engines/11.5', runtime: 'love11', status: 'production' },
+        { id: '12.0', label: 'LÖVE 12.0', dir: 'engines/12.0', runtime: 'love12', status: 'production' }
+      ]
+    };
+
+    async function loadEngineManifest() {
+      try {
+        const res = await fetch('engines/manifest.json', { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !Array.isArray(data.engines) || !data.engines.length) {
+          throw new Error('manifesto sem motores');
+        }
+        return data;
+      } catch (e) {
+        console.warn('Manifesto de motores indisponível, usando fallback:', e);
+        return FALLBACK_MANIFEST;
+      }
+    }
+
+    function resolveEngine(manifest) {
+      const want = requestedVersion || manifest.default || '12.0';
+      const engine = manifest.engines.find((e) => e.id === want);
+      if (engine) return engine;
+      const valid = manifest.engines.map((e) => e.id).join(', ');
+      throw new Error(`Versão de motor desconhecida: "${want}".\n\nDisponíveis nesta instalação: ${valid}.`);
+    }
 
     function loadScript(src) {
       return new Promise((resolve, reject) => {
@@ -480,10 +514,14 @@
       }
     }
 
+    let resolvedEngine = null;
+
     async function loadGame() {
       try {
-        const isLove12 = (version === '12.0' || version === '12-test');
-        const engineDir = (version === '12-test') ? 'engines/12-test' : 'engines/12.0';
+        const manifest = await loadEngineManifest();
+        resolvedEngine = resolveEngine(manifest);
+        const isLove12 = resolvedEngine.runtime === 'love12';
+        const engineDir = resolvedEngine.dir;
 
         // Inicia download do motor e bibliotecas em paralelo com o arquivo .love
         let engineAssetsPromise;
@@ -495,11 +533,11 @@
           ]);
         } else {
           engineAssetsPromise = Promise.all([
-            fetchWithProgress('engines/11.5/love.wasm', 'WebAssembly (11.5)', false),
-            fetchWithProgress('engines/11.5/lua/normalize1.lua', 'Script Auxiliar 1', false),
-            fetchWithProgress('engines/11.5/lua/normalize2.lua', 'Script Auxiliar 2', false),
+            fetchWithProgress(`${engineDir}/love.wasm`, 'WebAssembly (11.5)', false),
+            fetchWithProgress(`${engineDir}/lua/normalize1.lua`, 'Script Auxiliar 1', false),
+            fetchWithProgress(`${engineDir}/lua/normalize2.lua`, 'Script Auxiliar 2', false),
             fetchWithProgress('engines/lua/bit.lua', 'Biblioteca bit', false),
-            loadScript('engines/11.5/love.js')
+            loadScript(`${engineDir}/love.js`)
           ]);
         }
 
@@ -534,7 +572,13 @@
           await runLove11(gameBytes, engineAssets);
         }
       } catch (err) {
-        showError(err.stack || err.message || err);
+        let msg = err.stack || err.message || String(err);
+        if (resolvedEngine && resolvedEngine.localOnly) {
+          msg = `O motor "${resolvedEngine.id}" é um canal local de desenvolvimento ` +
+                `e não foi encontrado nesta instalação.\n` +
+                `Gere-o com tools/build_love12_local.bat, ou use v=12.0.\n\n` + msg;
+        }
+        showError(msg);
       }
     }
 
