@@ -1,15 +1,35 @@
 #!/usr/bin/env node
-// Escreve <diretorio>/build-info.json com o commit de origem, a data de build e
-// o SHA-256 dos binários do motor. Usado pelo build local e pelo CI para que a
-// proveniência de cada build seja rastreável (e comparável via manifest).
+// Escreve <diretorio>/build-info.json com os commits de origem (repositório
+// love.js e, quando informados, love2d/love e love2d/megasource), a data de
+// build e o SHA-256 dos binários do motor. Usado pelo build local e pelo CI
+// para que a proveniência de cada build seja rastreável (e comparável via
+// manifest).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execSync } = require('child_process');
 
-const target = process.argv[2];
+const argv = process.argv.slice(2);
+let target = null;
+let loveDir = null;
+let megasourceDir = null;
+
+for (let i = 0; i < argv.length; i++) {
+  const arg = argv[i];
+  if (arg === '--love' && i + 1 < argv.length) {
+    loveDir = argv[++i];
+  } else if (arg === '--megasource' && i + 1 < argv.length) {
+    megasourceDir = argv[++i];
+  } else if (!arg.startsWith('--') && !target) {
+    target = arg;
+  } else {
+    console.error('uso: node tools/write_build_info.js <diretorio-do-motor> [--love <dir>] [--megasource <dir>]');
+    process.exit(1);
+  }
+}
+
 if (!target) {
-  console.error('uso: node tools/write_build_info.js <diretorio-do-motor>');
+  console.error('uso: node tools/write_build_info.js <diretorio-do-motor> [--love <dir>] [--megasource <dir>]');
   process.exit(1);
 }
 
@@ -34,17 +54,41 @@ if (!Object.keys(sha256).length) {
   process.exit(1);
 }
 
-let commit = null;
-try {
-  commit = execSync('git rev-parse --short HEAD', {
-    cwd: path.resolve(__dirname, '..'),
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim() || null;
-} catch {
-  console.warn('[aviso] não foi possível ler o commit do git; seguindo sem ele.');
+function readGitCommit(repoDir, label) {
+  if (!repoDir) return null;
+  const abs = path.resolve(repoDir);
+  if (!fs.existsSync(abs)) {
+    console.warn(`[aviso] repositório ${label} não encontrado em ${abs}; seguindo sem commit.`);
+    return null;
+  }
+  try {
+    return execSync('git rev-parse --short HEAD', {
+      cwd: abs,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim() || null;
+  } catch {
+    console.warn(`[aviso] não foi possível ler o commit git de ${label}; seguindo sem ele.`);
+    return null;
+  }
 }
 
-const info = { commit, builtAt: new Date().toISOString(), sha256 };
+const repoRoot = path.resolve(__dirname, '..');
+const commit = readGitCommit(repoRoot, 'love.js');
+const loveCommit = readGitCommit(loveDir, 'love2d/love');
+const megasourceCommit = readGitCommit(megasourceDir, 'love2d/megasource');
+
+const info = {
+  commit,
+  loveCommit,
+  megasourceCommit,
+  builtAt: new Date().toISOString(),
+  sha256,
+};
 fs.writeFileSync(path.join(dir, 'build-info.json'), JSON.stringify(info, null, 2) + '\n');
-console.log(`build-info.json escrito em ${dir}${commit ? ` (commit ${commit})` : ''}`);
+const summary = [
+  commit && `repo=${commit}`,
+  loveCommit && `love=${loveCommit}`,
+  megasourceCommit && `megasource=${megasourceCommit}`,
+].filter(Boolean).join(', ');
+console.log(`build-info.json escrito em ${dir}${summary ? ` (${summary})` : ''}`);

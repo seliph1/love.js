@@ -10,6 +10,9 @@ on:
   push:
     paths:
       - 'tools/patches/**'
+      - 'tools/build-cache.cmake'
+      - 'tools/postprocess_love_js.js'
+      - 'tools/write_build_info.js'
       - '.github/workflows/build-love12.yml'
 
 jobs:
@@ -72,7 +75,7 @@ jobs:
           cp build/love/love.wasm dist/
 
       - name: Record build provenance
-        run: node tools/write_build_info.js dist
+        run: node tools/write_build_info.js dist --megasource megasource --love megasource/libs/love
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4

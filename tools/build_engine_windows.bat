@@ -41,6 +41,10 @@ if not exist "%MEGASOURCE_DIR%" (
 cd /d "%MEGASOURCE_DIR%"
 echo [3/7] Aplicando adaptacoes WebAssembly no megasource
 git apply --whitespace=fix "%PATCH_MEGASOURCE%"
+if %errorlevel% neq 0 (
+    echo [ERRO] Falha ao aplicar patch no megasource!
+    exit /b 1
+)
 
 :: 5. Baixar ou atualizar o LÖVE upstream oficial em libs/love
 if not exist "%MEGASOURCE_DIR%\libs\love" (
@@ -58,6 +62,10 @@ git pull origin main
 :: 6. Aplicar o patch WebAssembly no LÖVE
 echo [5/7] Aplicando patch WebAssembly no love2d/love
 git apply --whitespace=fix "%PATCH_LOVE%"
+if %errorlevel% neq 0 (
+    echo [ERRO] Falha ao aplicar patch no love2d/love!
+    exit /b 1
+)
 
 :: 7. Compilar com CMake e Ninja
 echo [6/7] Compilando LÖVE 12 WebAssembly com emcmake + Ninja...
@@ -79,6 +87,10 @@ if %errorlevel% neq 0 (
 :: 8. Pos-processamento do runtime JavaScript (getWasmTableEntry null-guard + keypress)
 echo [7/7] Pos-processando love.js para estabilidade de WebAssembly e teclado...
 call node "%ROOT_DIR%\tools\postprocess_love_js.js" "%BUILD_DIR%\cmake_out\love\love.js"
+if %errorlevel% neq 0 (
+    echo [ERRO] Falha no pos-processamento do love.js!
+    exit /b 1
+)
 
 :: 9. Copiar artefatos gerados (sempre para o canal de desenvolvimento)
 echo Copiando artefatos compilados para engines/12.0-dev...
@@ -90,7 +102,11 @@ copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%TEST_ENGINE_DIR%\love.js"
 copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%TEST_ENGINE_DIR%\love.wasm"
 
 echo Registrando proveniencia da build...
-node "%ROOT_DIR%\tools\write_build_info.js" "%TEST_ENGINE_DIR%"
+call node "%ROOT_DIR%\tools\write_build_info.js" "%TEST_ENGINE_DIR%" --megasource "%MEGASOURCE_DIR%" --love "%MEGASOURCE_DIR%\libs\love"
+if %errorlevel% neq 0 (
+    echo [ERRO] Falha ao registrar proveniencia da build!
+    exit /b 1
+)
 
 :: 10. Producao (engines/12.0) nunca e alterada automaticamente.
 ::     Depois de validar, promova explicitamente:

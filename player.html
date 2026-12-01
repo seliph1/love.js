@@ -541,6 +541,13 @@
           ]);
         }
 
+        engineAssetsPromise = engineAssetsPromise.catch((err) => {
+          const wrapped = (err instanceof Error) ? err : new Error(String(err));
+          wrapped.isEngineAssetError = true;
+          throw wrapped;
+        });
+        engineAssetsPromise.catch(() => {});
+
         let gameBytes = null;
 
         // Verifica se é um arquivo enviado localmente (via IndexedDB de transferência)
@@ -573,7 +580,7 @@
         }
       } catch (err) {
         let msg = err.stack || err.message || String(err);
-        if (resolvedEngine && resolvedEngine.localOnly) {
+        if (resolvedEngine && resolvedEngine.localOnly && err && err.isEngineAssetError) {
           msg = `O motor "${resolvedEngine.id}" é um canal local de desenvolvimento ` +
                 `e não foi encontrado nesta instalação.\n` +
                 `Gere-o com tools/build_engine_windows.bat, ou use v=12.0.\n\n` + msg;

@@ -153,13 +153,18 @@ def main(argv=None):
 
     target_engine["sha256"] = source_hashes
     target_engine["promotedAt"] = promoted_at
-    target_engine["builtFrom"] = {
+    built_from = {
         "engine": source_engine["id"],
         "dir": _norm(args.source),
         "commit": source_info.get("commit"),
         "builtAt": source_info.get("builtAt"),
         "sha256": source_hashes,
     }
+    if source_info.get("loveCommit"):
+        built_from["loveCommit"] = source_info["loveCommit"]
+    if source_info.get("megasourceCommit"):
+        built_from["megasourceCommit"] = source_info["megasourceCommit"]
+    target_engine["builtFrom"] = built_from
     _save_manifest(manifest)
 
     build_info = {
@@ -167,6 +172,8 @@ def main(argv=None):
         "promotedAt": promoted_at,
         "promotedFrom": _norm(args.source),
         "commit": source_info.get("commit"),
+        "loveCommit": source_info.get("loveCommit"),
+        "megasourceCommit": source_info.get("megasourceCommit"),
         "builtAt": source_info.get("builtAt"),
         "sha256": source_hashes,
     }

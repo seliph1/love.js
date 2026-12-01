@@ -24,7 +24,7 @@ love.js/
 ├── index.html                 # Web Hub (game launcher UI)
 ├── player.html                # LÖVE WASM player (supports 11.5 and 12.0)
 ├── server.py                  # Local/cloud HTTP server + TCP/UDP WebSocket bridge
-├── start.bat                  # Windows launcher (local, gitignored)
+├── start.bat                  # Windows launcher
 ├── .htaccess                  # Apache COOP/COEP/CSP and compression headers
 ├── engines/
 │   ├── manifest.json          # Engine catalog (id, dir, runtime, status, hashes)

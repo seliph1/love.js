@@ -78,7 +78,16 @@ class PromoteEngineTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self._path("engines", "prod", "build-info.json")))
 
     def test_promotes_with_backup_and_provenance(self):
-        self._write_engine("dev", b"NEW", {"commit": "abc1234", "builtAt": "2026-01-01T00:00:00Z"})
+        self._write_engine(
+            "dev",
+            b"NEW",
+            {
+                "commit": "abc1234",
+                "loveCommit": "111aaaa",
+                "megasourceCommit": "222bbbb",
+                "builtAt": "2026-01-01T00:00:00Z",
+            },
+        )
         self._write_engine("prod", b"OLD")
 
         result = self._run_default()
@@ -90,6 +99,8 @@ class PromoteEngineTests(unittest.TestCase):
         prod = next(e for e in self._read_manifest()["engines"] if e["id"] == "prod")
         self.assertTrue(prod.get("promotedAt"))
         self.assertEqual(prod["builtFrom"]["commit"], "abc1234")
+        self.assertEqual(prod["builtFrom"]["loveCommit"], "111aaaa")
+        self.assertEqual(prod["builtFrom"]["megasourceCommit"], "222bbbb")
         self.assertEqual(prod["sha256"]["love.js"], self._sha("dev", "love.js"))
 
         backups = os.listdir(self._path("build_love12", "previous"))
