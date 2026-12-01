@@ -3,7 +3,7 @@
 This guide produces the `love.js` + `love.wasm` engine pair used by
 `engines/12.0/`. It describes the two automated paths in this repository:
 
-- Windows: `tools/build_love12_local.bat`
+- Windows: `tools/build_engine_windows.bat`
 - CI: `.github/workflows/build-love12.yml`
 
 > `engines/11.5/` ships prebuilt and is **not** produced by this pipeline; this
@@ -41,7 +41,7 @@ emsdk.bat install 4.0.10
 emsdk.bat activate 4.0.10
 ```
 
-`tools\build_love12_local.bat` looks for `emsdk_env.bat` in
+`tools\build_engine_windows.bat` looks for `emsdk_env.bat` in
 `%USERPROFILE%\Documents\GitHub\emsdk` by default. If your SDK lives
 elsewhere, set `EMSDK_DIR` before running it:
 
@@ -64,10 +64,14 @@ WebAssembly adaptations:
 - `tools/patches/megasource-web.patch`
 - `tools/patches/love-web-12.patch`
 
+All build flags (`LOVE_JIT`, build type, SIMD/LTO/wasm-exceptions) live in
+`tools/build-cache.cmake` and are applied with `cmake -C`, by both the Windows
+script and CI, so the two paths cannot drift.
+
 ## 4. Build on Windows (one command)
 
 ```cmd
-tools\build_love12_local.bat
+tools\build_engine_windows.bat
 ```
 
 The script performs, in order:
@@ -79,18 +83,19 @@ The script performs, in order:
 3. Applies `tools\patches\megasource-web.patch`.
 4. Clones or updates `love2d/love` into `build_love12\megasource\libs\love`.
 5. Applies `tools\patches\love-web-12.patch`.
-6. Configures with `emcmake cmake … -G Ninja -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release`
-   plus the SIMD/LTO/wasm-exceptions flags, then runs `ninja love`.
+6. Configures with `emcmake cmake … -G Ninja -C tools/build-cache.cmake`, which
+   pins `LOVE_JIT=0`, `Release` and the SIMD/LTO/wasm-exceptions flags, then
+   runs `ninja love`.
 7. Post-processes the generated `love.js` with `tools/postprocess_love_js.js`.
-8. Copies the binaries to `build_love12\` and `engines\12-test\`, then writes
-   `engines\12-test\build-info.json` (commit, date, SHA-256).
+8. Copies the binaries to `build_love12\` and `engines\12.0-dev\`, then writes
+   `engines\12.0-dev\build-info.json` (commit, date, SHA-256).
 
 Output:
 
 ```text
 build_love12\love.js              build_love12\love.wasm
-engines\12-test\love.js           engines\12-test\love.wasm
-engines\12-test\build-info.json
+engines\12.0-dev\love.js           engines\12.0-dev\love.wasm
+engines\12.0-dev\build-info.json
 ```
 
 ## 5. Build manually (Linux, macOS, or to reproduce CI)
@@ -113,12 +118,7 @@ git apply --reject --whitespace=fix "$REPO/tools/patches/love-web-12.patch"
 
 cd "$REPO/build_love12/megasource"
 mkdir -p cmake_out && cd cmake_out
-emcmake cmake .. -G "Ninja" \
-  -DLOVE_JIT=0 \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_C_FLAGS="-fwasm-exceptions -msimd128 -flto" \
-  -DCMAKE_CXX_FLAGS="-fwasm-exceptions -msimd128 -flto" \
-  -DCMAKE_EXE_LINKER_FLAGS="-O3 -fwasm-exceptions -msimd128 -flto"
+emcmake cmake .. -G "Ninja" -C "$REPO/tools/build-cache.cmake"
 
 ninja love
 ```
@@ -128,26 +128,26 @@ Then post-process and install into the repository:
 ```bash
 node tools/postprocess_love_js.js build_love12/megasource/cmake_out/love/love.js
 
-mkdir -p engines/12-test
-cp build_love12/megasource/cmake_out/love/love.js   engines/12-test/
-cp build_love12/megasource/cmake_out/love/love.wasm engines/12-test/
-node tools/write_build_info.js engines/12-test
+mkdir -p engines/12.0-dev
+cp build_love12/megasource/cmake_out/love/love.js   engines/12.0-dev/
+cp build_love12/megasource/cmake_out/love/love.wasm engines/12.0-dev/
+node tools/write_build_info.js engines/12.0-dev
 ```
 
 ## 6. Test without touching production
 
 ```text
-http://localhost:8000/player.html?v=12-test&g=games/nogame.love
+http://localhost:8000/player.html?v=12.0-dev&g=games/nogame.love
 ```
 
-`v=12-test` is a **local-only** channel declared in `engines/manifest.json`
-(`"localOnly": true`). If `engines/12-test/` is absent, the player shows an
+`v=12.0-dev` is a **local-only** channel declared in `engines/manifest.json`
+(`"localOnly": true`). If `engines/12.0-dev/` is absent, the player shows an
 actionable message instead of failing on a bare 404.
 
 ## 7. Promote to production
 
 ```bash
-python tools/promote_engine.py            # engines/12-test -> engines/12.0
+python tools/promote_engine.py            # engines/12.0-dev -> engines/12.0
 python tools/promote_engine.py --dry-run  # preview only
 ```
 
@@ -160,7 +160,7 @@ The promotion step:
   `engines/manifest.json`, so `12.0` is never an unidentified binary;
 - writes `engines/12.0/build-info.json` (gitignored).
 
-`tools/build_love12_local.bat` never writes to `engines/12.0/`; promotion is
+`tools/build_engine_windows.bat` never writes to `engines/12.0/`; promotion is
 always explicit.
 
 ## 8. Continuous integration
@@ -172,7 +172,7 @@ always explicit.
 
 It uploads the `love-12-wasm-binaries` artifact containing `love.js`,
 `love.wasm` and `build-info.json`. The artifact is **not** installed into
-`engines/` automatically — unzip it into `engines/12-test/`, validate it, then
+`engines/` automatically — unzip it into `engines/12.0-dev/`, validate it, then
 run the promotion step.
 
 ## 9. Notes and troubleshooting
@@ -192,6 +192,6 @@ run the promotion step.
   paths already do) and the long-lived cache headers for `/engines/*.wasm|js`.
 - **Node.js is a build-time dependency only**; the shipped runtime needs no
   Node.js.
-- Build output (`build_love12/`) and the dev channel (`engines/12-test/`) are
+- Build output (`build_love12/`) and the dev channel (`engines/12.0-dev/`) are
   gitignored.
 

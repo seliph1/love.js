@@ -7,9 +7,9 @@ produção), guarda backup dos binários anteriores e registra a proveniência e
 engines/manifest.json.
 
 Uso:
-    python tools/promote_engine.py                      # engines/12-test -> engines/12.0
+    python tools/promote_engine.py                      # engines/12.0-dev -> engines/12.0
     python tools/promote_engine.py --dry-run
-    python tools/promote_engine.py --from engines/12-test --to engines/12.0
+    python tools/promote_engine.py --from engines/12.0-dev --to engines/12.0
     python tools/promote_engine.py --allow-identical    # força uma promoção no-op
 
 Zero dependências externas (apenas biblioteca padrão).
@@ -74,7 +74,7 @@ def _hashes(directory, files=ENGINE_FILES):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Promove um motor do canal de desenvolvimento para produção.")
-    parser.add_argument("--from", dest="source", default="engines/12-test", help="diretório de origem")
+    parser.add_argument("--from", dest="source", default="engines/12.0-dev", help="diretório de origem")
     parser.add_argument("--to", dest="target", default="engines/12.0", help="diretório de destino")
     parser.add_argument("--allow-identical", action="store_true", help="permite promover build idêntica")
     parser.add_argument("--no-backup", action="store_true", help="não guarda backup dos binários anteriores")
@@ -98,7 +98,7 @@ def main(argv=None):
         return 1
     if not os.path.isdir(source_dir):
         print(f"[erro] origem inexistente: {source_dir}", file=sys.stderr)
-        print("       Gere a build local com tools/build_love12_local.bat.", file=sys.stderr)
+        print("       Gere a build local com tools/build_engine_windows.bat.", file=sys.stderr)
         return 1
 
     missing = [n for n in ENGINE_FILES if not os.path.exists(os.path.join(source_dir, n))]

@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "${workspaceFolder}/build_love12/megasource"
+    "cmake.sourceDirectory": "${workspaceFolder}/build_love12/megasource",
+    "Lua.workspace.checkThirdParty": "Disable"
 }

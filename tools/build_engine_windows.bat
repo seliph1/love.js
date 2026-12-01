@@ -12,7 +12,7 @@ set "BUILD_DIR=%ROOT_DIR%\build_love12"
 set "MEGASOURCE_DIR=%BUILD_DIR%\megasource"
 set "PATCH_MEGASOURCE=%ROOT_DIR%\tools\patches\megasource-web.patch"
 set "PATCH_LOVE=%ROOT_DIR%\tools\patches\love-web-12.patch"
-set "TEST_ENGINE_DIR=%ROOT_DIR%\engines\12-test"
+set "TEST_ENGINE_DIR=%ROOT_DIR%\engines\12.0-dev"
 
 :: 2. Ativar EMSDK
 if not exist "%EMSDK_DIR%\emsdk_env.bat" (
@@ -64,7 +64,7 @@ echo [6/7] Compilando LÖVE 12 WebAssembly com emcmake + Ninja...
 if not exist "%BUILD_DIR%\cmake_out" mkdir "%BUILD_DIR%\cmake_out"
 cd /d "%BUILD_DIR%\cmake_out"
 
-call emcmake cmake "%MEGASOURCE_DIR%" -G "Ninja" -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=-fwasm-exceptions -msimd128 -flto" "-DCMAKE_CXX_FLAGS=-fwasm-exceptions -msimd128 -flto" "-DCMAKE_EXE_LINKER_FLAGS=-O3 -fwasm-exceptions -msimd128 -flto"
+call emcmake cmake "%MEGASOURCE_DIR%" -G "Ninja" -C "%ROOT_DIR%\tools\build-cache.cmake"
 if %errorlevel% neq 0 (
     echo [ERRO] Falha na configuracao do CMake!
     exit /b 1
@@ -81,7 +81,7 @@ echo [7/7] Pos-processando love.js para estabilidade de WebAssembly e teclado...
 call node "%ROOT_DIR%\tools\postprocess_love_js.js" "%BUILD_DIR%\cmake_out\love\love.js"
 
 :: 9. Copiar artefatos gerados (sempre para o canal de desenvolvimento)
-echo Copiando artefatos compilados para engines/12-test...
+echo Copiando artefatos compilados para engines/12.0-dev...
 copy /y "%BUILD_DIR%\cmake_out\love\love.js" "%BUILD_DIR%\love.js"
 copy /y "%BUILD_DIR%\cmake_out\love\love.wasm" "%BUILD_DIR%\love.wasm"
 
@@ -97,9 +97,9 @@ node "%ROOT_DIR%\tools\write_build_info.js" "%TEST_ENGINE_DIR%"
 ::       python "%ROOT_DIR%\tools\promote_engine.py"
 
 echo =====================================================================
-echo  Sucesso! Binarios prontos em build_love12/ e engines/12-test/
+echo  Sucesso! Binarios prontos em build_love12/ e engines/12.0-dev/
 echo  Para testar sem alterar a producao:
-echo  http://localhost:8000/player.html?v=12-test^&g=games/ts2d.love
+echo  http://localhost:8000/player.html?v=12.0-dev^&g=games/ts2d.love
 echo.
 echo  Para promover a build validada para producao (engines/12.0):
 echo    python tools\promote_engine.py

@@ -1,26 +1,10 @@
 [
   {
-    "id": "nogame.love",
+    "id": "nogame",
     "title": "No Game (Demo Oficial)",
     "filename": "games/nogame.love",
     "recommendedVersion": "11.5",
-    "description": "Tela clássica de demonstração do LÖVE",
-    "size": "147 KB"
-  },
-  {
-    "id": "ts2d_project",
-    "title": "TS2D",
-    "filename": "games/ts2d.love",
-    "recommendedVersion": "12.0",
-    "description": "TS2D Love Package",
-    "size": "13171 KB"
-  },
-  {
-    "id": "love-gui",
-    "title": "love-gui",
-    "filename": "games/lovegui",
-    "recommendedVersion": "12.0",
-    "description": "",
-    "size": ""
+    "description": "Tela clássica de demonstração do LÖVE"
   }
 ]
+

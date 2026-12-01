@@ -25,9 +25,9 @@
       }
     },
     {
-      "id": "12-test",
+      "id": "12.0-dev",
       "label": "LÖVE 12.0 (build local)",
-      "dir": "engines/12-test",
+      "dir": "engines/12.0-dev",
       "runtime": "love12",
       "status": "dev",
       "localOnly": true
