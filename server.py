@@ -40,6 +40,37 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 # ==============================================================================
+# 0. POLÍTICA DE EXPOSIÇÃO DE ARQUIVOS
+# ==============================================================================
+# O servidor roda a partir da raiz do repositório. Apenas os caminhos abaixo
+# são servidos como estáticos; qualquer outro (ex.: .git/, build_love12/,
+# tools/, docs/, server.py, __pycache__) responde 404.
+PUBLIC_FILES = {"", "index.html", "player.html", "favicon.ico"}
+PUBLIC_PREFIXES = ("engines/", "games/", "api/", "bridge")
+
+
+def is_public_path(url_path):
+    """Retorna True somente para caminhos que podem ser expostos publicamente."""
+    rel = urllib.parse.unquote(url_path or "/")
+    parts = [p for p in rel.split("/") if p]
+    if not parts:
+        return True  # raiz -> index.html
+    norm = "/".join(parts)
+    # Bloqueia arquivos/pastas ocultos (.git, .vscode, .htaccess, .github, ...)
+    if any(p.startswith(".") for p in parts):
+        return False
+    # Bloqueia travessia de diretório
+    if ".." in parts:
+        return False
+    if norm in PUBLIC_FILES:
+        return True
+    return any(
+        norm == prefix.rstrip("/") or norm.startswith(prefix)
+        for prefix in PUBLIC_PREFIXES
+    )
+
+
+# ==============================================================================
 # 1. UTILITÁRIOS WEBSOCKET (RFC 6455)
 # ==============================================================================
 def ws_send_frame(sock, data, opcode=0x2):
@@ -400,6 +431,13 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(200, "OK")
         self.end_headers()
 
+    def send_head(self):
+        # Cobre também requisições HEAD, que não passam por do_GET
+        if not is_public_path(urllib.parse.urlparse(self.path).path):
+            self.send_error(404, "Not Found")
+            return None
+        return super().send_head()
+
     def guess_type(self, path):
         # Garante tipos MIME corretos para binários LÖVE e WebAssembly
         if path.endswith(".wasm"):
@@ -414,6 +452,13 @@ class LoveHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+
+        # -------------------------------------------------------------
+        # 0. LISTA DE EXPOSIÇÃO (nunca serve .git, build, docs, tools, ...)
+        # -------------------------------------------------------------
+        if not is_public_path(parsed.path):
+            self.send_error(404, "Not Found")
+            return
 
         # -------------------------------------------------------------
         # A. MULTIPLEXAÇÃO WEBSOCKET NA MESMA PORTA HTTP (/bridge)

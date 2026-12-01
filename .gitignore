@@ -7,9 +7,10 @@ games/**
 build_love12/
 engines/12-test/
 
-# Local Windows batch scripts (except build scripts in tools/)
+# Local Windows batch scripts (except the public launcher and build scripts)
 *.bat
-!tools/*.bat
+!/start.bat
+!/tools/*.bat
 
 # Python cache
 __pycache__/

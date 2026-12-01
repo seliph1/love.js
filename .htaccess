@@ -16,3 +16,14 @@
 <IfModule mod_brotli.c>
   AddOutputFilterByType BROTLI_COMPRESS application/wasm application/javascript text/javascript application/x-love-game text/html text/css application/json text/plain
 </IfModule>
+
+# Nunca expor metadados do repositório nem artefatos de build/documentação.
+# Espelha a lista de exposição aplicada por server.py.
+<IfModule mod_authz_core.c>
+  <FilesMatch "^\.">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+<IfModule mod_alias.c>
+  RedirectMatch 404 "(?i)/(\.git|\.github|\.vscode|build_love12|__pycache__|tools|docs)(/|$)"
+</IfModule>
