@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Keep engine artifacts byte-identical across OSes so manifest SHA-256 hashes match
+engines/**/love.js text eol=lf
+*.wasm binary
+*.love binary
