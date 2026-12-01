@@ -7,7 +7,7 @@ echo =====================================================================
 
 :: 1. Definir caminhos base
 set "ROOT_DIR=%~dp0.."
-if not defined EMSDK_DIR set "EMSDK_DIR=C:\Users\Gabriel\Documents\GitHub\emsdk"
+if not defined EMSDK_DIR set "EMSDK_DIR=%USERPROFILE%\Documents\GitHub\emsdk"
 set "BUILD_DIR=%ROOT_DIR%\build_love12"
 set "MEGASOURCE_DIR=%BUILD_DIR%\megasource"
 set "PATCH_MEGASOURCE=%ROOT_DIR%\tools\patches\megasource-web.patch"

@@ -1,135 +1,197 @@
-# Guia: Como Compilar o LÖVE 12.0 para Web (WebAssembly) do Zero
+# Building LÖVE 12 for the Web (WebAssembly)
 
-Este documento explica detalhadamente o passo a passo para compilar o código-fonte C++ do **LÖVE 12.0** para **WebAssembly (`.wasm` e `.js`)** no Windows.
+This guide produces the `love.js` + `love.wasm` engine pair used by
+`engines/12.0/`. It describes the two automated paths in this repository:
 
----
+- Windows: `tools/build_love12_local.bat`
+- CI: `.github/workflows/build-love12.yml`
 
-## 1. Por que não é possível usar apenas o GCC/MSYS2 puro?
+> `engines/11.5/` ships prebuilt and is **not** produced by this pipeline; this
+> guide covers LÖVE 12 only.
 
-Compiladores padrão como o MinGW/GCC do MSYS2 geram código de máquina nativo para a arquitetura x86_64 do Windows (`.exe` e `.dll`).
+## 1. Why Emscripten instead of MSYS2/GCC
 
-Para rodar dentro de um navegador web, todo o código C++ do motor e de suas bibliotecas dependentes (SDL3, Lua, Vorbis, FreeType, etc.) precisa ser cross-compilado para **WebAssembly bytecode (`.wasm`)** com ligações em JavaScript (`.js`). A ferramenta padrão da indústria para isso é o **Emscripten SDK (`emsdk`)**, que utiliza o Clang/LLVM com o backend WebAssembly.
+A normal MinGW/GCC toolchain emits native x86-64 Windows binaries. The browser
+needs WebAssembly bytecode plus an Emscripten JavaScript runtime that wires up
+SDL3, WebGL, WebAudio, input and the virtual filesystem. Emscripten (Clang/LLVM
+with the wasm backend) is the supported toolchain here.
 
----
+## 2. Prerequisites
 
-## 2. Pré-requisitos de Software
+| Tool | Version / notes |
+| --- | --- |
+| Python | 3.8+ (runs `server.py` and `tools/promote_engine.py`) |
+| Git | any recent |
+| Emscripten SDK | **4.0.10** (the version pinned in CI) |
+| CMake | 3.20+ |
+| Ninja | any (the build uses the Ninja generator) |
+| Node.js | 18+ — needed by `tools/postprocess_love_js.js` and `tools/write_build_info.js` |
 
-No seu Windows, você precisará de:
+MSYS2 is optional; it is only a convenient way to obtain `cmake` and `ninja` on
+Windows.
 
-1. **Python 3.10+** (já instalado no seu sistema).
-2. **Git** (já instalado no seu sistema).
-3. **MSYS2** (localizado em `C:\msys64`).
-4. **CMake** e **Make**.
-5. **Emscripten SDK (emsdk)**.
+## 3. One-time setup
 
----
-
-## 3. Passo a Passo da Instalação e Preparação
-
-### Passo 3.1: Instalar CMake e Make no MSYS2
-Abra o terminal **MSYS2 MINGW64** (`C:\msys64\mingw64.exe`) e execute:
-
-```bash
-pacman -S mingw-w64-x86_64-cmake make
-```
-
-Adicione o binário do CMake/Make nas variáveis de ambiente do Windows ou use o próprio terminal do MSYS2.
-
----
-
-### Passo 3.2: Baixar e Ativar o Emscripten SDK (`emsdk`)
-
-Crie uma pasta para suas ferramentas (por exemplo, `C:\dev\emsdk`):
+### 3.1 Emscripten SDK
 
 ```cmd
-git clone https://github.com/emscripten-core/emsdk.git C:\dev\emsdk
-cd C:\dev\emsdk
-
-:: Instalar a versão utilizada para o LÖVE 12.0
+git clone https://github.com/emscripten-core/emsdk.git "%USERPROFILE%\Documents\GitHub\emsdk"
+cd "%USERPROFILE%\Documents\GitHub\emsdk"
 emsdk.bat install 4.0.10
 emsdk.bat activate 4.0.10
 ```
 
-> **Dica:** Sempre que for compilar, você precisa carregar o ambiente do Emscripten executando no prompt:
-> ```cmd
-> C:\dev\emsdk\emsdk_env.bat
-> ```
-> Isso disponibilizará os comandos `emcc`, `emcmake` e `emmake`.
-
----
-
-### Passo 3.3: Baixar o Código-fonte do LÖVE 12 e Dependências (Megasource-Web)
-
-O LÖVE depende de dezenas de bibliotecas em C/C++ (SDL3, FreeType, Lua 5.1, libogg, libvorbis, etc.). Para WebAssembly, a versão 12.0 utiliza um repositório chamado **megasource-web**, que já contém todas essas bibliotecas pré-configuradas com o backend experimental do SDL3 para Emscripten:
+`tools\build_love12_local.bat` looks for `emsdk_env.bat` in
+`%USERPROFILE%\Documents\GitHub\emsdk` by default. If your SDK lives
+elsewhere, set `EMSDK_DIR` before running it:
 
 ```cmd
-cd C:\dev
-git clone https://github.com/rozenmad/megasource-web
-cd megasource-web
-
-:: Clonar o código-fonte do LÖVE adaptado para web dentro de libs/love
-git clone https://github.com/rozenmad/love-web libs/love
+set EMSDK_DIR=C:\dev\emsdk
 ```
 
----
+### 3.2 Upstream sources
 
-## 4. O Script de Compilação (`build_lovejs.bat`)
+The build uses the official upstream repositories, unmodified except for the
+patches tracked in this repo:
 
-Dentro da pasta onde você quer realizar a compilação, crie um arquivo chamado `build_lovejs.bat`:
+- [love2d/megasource](https://github.com/love2d/megasource) — pinned library set
+  (SDL3, FreeType, OpenAL, enet, …), cloned to `build_love12\megasource`
+- [love2d/love](https://github.com/love2d/love) — cloned to
+  `build_love12\megasource\libs\love`
 
-```bat
-@echo off
-mkdir build
-mkdir build\compat
+WebAssembly adaptations:
 
-:: 1. Ativa o ambiente do Emscripten (ajuste para seu caminho real)
-call C:\dev\emsdk\emsdk_env.bat
+- `tools/patches/megasource-web.patch`
+- `tools/patches/love-web-12.patch`
 
-echo Compilando versao de compatibilidade do LOVE 12.0...
-cd build\compat
+## 4. Build on Windows (one command)
 
-:: 2. Configura o projeto com CMake usando as ferramentas do Emscripten
-:: Desativamos o JIT (-DLOVE_JIT=0) porque WebAssembly roda apenas interpretador Lua padrao
-emcmake cmake C:\dev\megasource-web -G "Unix Makefiles" -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release
-
-:: 3. Executa a compilacao em paralelo (ex: 6 nucleos)
-emmake make -j 6
-
-:: 4. Copia os binarios finais gerados
-copy "love\love.js*" ..\..\compat\
-copy "love\love.wasm" ..\..\compat\
-
-echo Compilacao concluida com sucesso!
-pause
+```cmd
+tools\build_love12_local.bat
 ```
 
----
+The script performs, in order:
 
-## 5. Arquivos Finais Gerados
+1. Validates `EMSDK_DIR` and activates the SDK.
+2. Clones or updates `love2d/megasource` into `build_love12\megasource`
+   (`git reset --hard` + `git clean -fd` + `git pull`, so local edits there are
+   discarded).
+3. Applies `tools\patches\megasource-web.patch`.
+4. Clones or updates `love2d/love` into `build_love12\megasource\libs\love`.
+5. Applies `tools\patches\love-web-12.patch`.
+6. Configures with `emcmake cmake … -G Ninja -DLOVE_JIT=0 -DCMAKE_BUILD_TYPE=Release`
+   plus the SIMD/LTO/wasm-exceptions flags, then runs `ninja love`.
+7. Post-processes the generated `love.js` with `tools/postprocess_love_js.js`.
+8. Copies the binaries to `build_love12\` and `engines\12-test\`, then writes
+   `engines\12-test\build-info.json` (commit, date, SHA-256).
 
-Ao término do comando `make`, a pasta de saída conterá:
+Output:
 
-- **`love.wasm`**: O executável compilado do LÖVE 12.0 em formato binário WebAssembly.
-- **`love.js`**: O código gerado pelo Emscripten responsável por carregar o `.wasm`, conectar as chamadas de áudio WebAudio, WebGL (OpenGL ES 3.0), eventos de teclado/mouse e sistema de arquivos virtual (MEMFS).
+```text
+build_love12\love.js              build_love12\love.wasm
+engines\12-test\love.js           engines\12-test\love.wasm
+engines\12-test\build-info.json
+```
 
-Esses dois arquivos são exatamente o motor LÖVE 12 que é incorporado na página web.
+## 5. Build manually (Linux, macOS, or to reproduce CI)
 
----
+From the repository root:
 
-## 6. Como Rodar a Versão Pré-Compilada Criada Agora
+```bash
+export EMSDK_DIR=/path/to/emsdk
+source "$EMSDK_DIR/emsdk_env.sh"
 
-Já geramos para você o pacote completo do **Harvest Moon** com o **LÖVE 12.0** na pasta:
-`c:\Users\Gabriel\Documents\GitHub\love.js\harvestmoon_web`
+REPO="$(pwd)"
 
-Para testar no seu navegador:
+git clone https://github.com/love2d/megasource.git build_love12/megasource
+cd build_love12/megasource
+git apply --reject --whitespace=fix "$REPO/tools/patches/megasource-web.patch"
 
-1. Abra o terminal na pasta gerada:
-   ```powershell
-   cd c:\Users\Gabriel\Documents\GitHub\love.js\harvestmoon_web
-   ```
-2. Inicie o servidor local:
-   ```powershell
-   python -m http.server 8080
-   ```
-3. Abra no navegador:
-   `http://localhost:8080`
+git clone https://github.com/love2d/love.git libs/love
+cd libs/love
+git apply --reject --whitespace=fix "$REPO/tools/patches/love-web-12.patch"
+
+cd "$REPO/build_love12/megasource"
+mkdir -p cmake_out && cd cmake_out
+emcmake cmake .. -G "Ninja" \
+  -DLOVE_JIT=0 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS="-fwasm-exceptions -msimd128 -flto" \
+  -DCMAKE_CXX_FLAGS="-fwasm-exceptions -msimd128 -flto" \
+  -DCMAKE_EXE_LINKER_FLAGS="-O3 -fwasm-exceptions -msimd128 -flto"
+
+ninja love
+```
+
+Then post-process and install into the repository:
+
+```bash
+node tools/postprocess_love_js.js build_love12/megasource/cmake_out/love/love.js
+
+mkdir -p engines/12-test
+cp build_love12/megasource/cmake_out/love/love.js   engines/12-test/
+cp build_love12/megasource/cmake_out/love/love.wasm engines/12-test/
+node tools/write_build_info.js engines/12-test
+```
+
+## 6. Test without touching production
+
+```text
+http://localhost:8000/player.html?v=12-test&g=games/nogame.love
+```
+
+`v=12-test` is a **local-only** channel declared in `engines/manifest.json`
+(`"localOnly": true`). If `engines/12-test/` is absent, the player shows an
+actionable message instead of failing on a bare 404.
+
+## 7. Promote to production
+
+```bash
+python tools/promote_engine.py            # engines/12-test -> engines/12.0
+python tools/promote_engine.py --dry-run  # preview only
+```
+
+The promotion step:
+
+- refuses a build byte-identical to what is already in `engines/12.0/` (exit 2),
+  so a no-op promotion cannot silently rewrite provenance;
+- copies the previous binaries to `build_love12/previous/<UTC timestamp>/`;
+- records `promotedAt`, source commit/date and per-file SHA-256 in
+  `engines/manifest.json`, so `12.0` is never an unidentified binary;
+- writes `engines/12.0/build-info.json` (gitignored).
+
+`tools/build_love12_local.bat` never writes to `engines/12.0/`; promotion is
+always explicit.
+
+## 8. Continuous integration
+
+`.github/workflows/build-love12.yml` runs on:
+
+- `workflow_dispatch`, with a `love_ref` input (branch or tag of `love2d/love`);
+- pushes that touch `tools/patches/**` or the workflow file itself.
+
+It uploads the `love-12-wasm-binaries` artifact containing `love.js`,
+`love.wasm` and `build-info.json`. The artifact is **not** installed into
+`engines/` automatically — unzip it into `engines/12-test/`, validate it, then
+run the promotion step.
+
+## 9. Notes and troubleshooting
+
+- **`-DLOVE_JIT=0` is required.** WebAssembly runs the plain Lua 5.1
+  interpreter; LuaJIT cannot be used.
+- **`-fwasm-exceptions` is required** by the SDL3/Emscripten port; builds without
+  it fail at link time.
+- **Patch failures after upstream drift** happen occasionally. The CI uses
+  `git apply --reject` and leaves `.rej` files: inspect them and update the patch
+  in `tools/patches/` rather than editing `build_love12/megasource`, which is
+  reset and cleaned on every run.
+- **`SharedArrayBuffer`** requires the COOP/COEP headers set by `server.py` and
+  `.htaccess`. Without them the engine reports that the environment is not
+  cross-origin isolated.
+- **Payload size**: `love.wasm` is ~7.5 MB. Keep gzip/brotli enabled (both server
+  paths already do) and the long-lived cache headers for `/engines/*.wasm|js`.
+- **Node.js is a build-time dependency only**; the shipped runtime needs no
+  Node.js.
+- Build output (`build_love12/`) and the dev channel (`engines/12-test/`) are
+  gitignored.
+

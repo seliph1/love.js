@@ -65,7 +65,7 @@ Drop any `.love` file or unzipped LÖVE project folder (containing `main.lua`) i
 
 ## Building LÖVE 12 WASM
 
-- **Local (Windows)**: Run `tools/build_love12_local.bat` (set `EMSDK_DIR` if your Emscripten SDK is not at `C:\Users\Gabriel\Documents\GitHub\emsdk`). Outputs are copied to `build_love12/` and `engines/12-test/`.
+- **Local (Windows)**: Run `tools/build_love12_local.bat` (set `EMSDK_DIR` if your Emscripten SDK is not at `%USERPROFILE%\Documents\GitHub\emsdk`). Outputs are copied to `build_love12/` and `engines/12-test/`.
 - **Promote to production**: after validating `?v=12-test`, run `python tools/promote_engine.py`. It refuses to promote a build that is byte-identical to what is already in production, backs up the previous binaries to `build_love12/previous/<timestamp>/`, and records commit/date/SHA-256 in `engines/manifest.json`. The build script never writes to `engines/12.0/`.
 - **CI**: Trigger the `.github/workflows/build-love12.yml` workflow in GitHub Actions.
 - See `docs/compile_instructions.md` for additional details.
